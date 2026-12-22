@@ -1,0 +1,371 @@
+// The raytracer. For every pixel: follow a ray through the block grid, then follow more rays
+// from where it landed - toward the sun, toward a lamp, off mirrors and water, and one in a
+// random direction to pick up light bouncing off nearby surfaces.
+
+layout(location = 0) out vec4 outAlbedo;  // surface colour, multiplied with outLight at the end
+layout(location = 1) out vec4 outLight;   // soft light, noisy: cleaned up by the next passes
+layout(location = 2) out vec4 outSharp;   // finished colour that must stay sharp: sun, glow, reflections
+layout(location = 3) out vec4 outSurface; // normal, distance (negative = sky)
+
+struct Look { vec4 color; vec4 top; vec4 traits; };  // color.a = glow, top.a = mirror, traits = clear, murk, grain, pattern
+struct Shape { vec4 center; vec4 halfSize; ivec4 info; }; // .w = cos/sin of yaw, info = look, round
+struct Object { vec4 bounds; ivec4 info; };          // bounding ball, info = first shape, end, hidden from camera
+struct Light { vec4 position; vec4 color; };         // position.w = size
+
+layout(std430, binding = 0) readonly buffer Looks { Look looks[]; };
+layout(std430, binding = 1) readonly buffer Shapes { Shape shapes[]; };
+layout(std430, binding = 2) readonly buffer Objects { Object objects[]; };
+layout(std430, binding = 3) readonly buffer Lights { Light lights[]; };
+
+uniform usampler3D uBlocks, uBricks; // the grid, and which 8x8x8 chunks of it contain anything
+uniform int uObjectCount, uLightCount, uFrame;
+uniform float uTime, uStars;
+uniform vec3 uSunDirection, uSunColor, uZenith, uHorizon;
+uniform ivec3 uHighlight;
+uniform ivec3 uOrigin; // world position of the grid's corner. All positions in here count from that corner.
+
+const int Nothing = -1, FirstShapeLook = 256;
+const float Far = 1e6;
+const float SkyLight = 1.6;     // brighter than the visible sky, so shade is not too dark
+const float BounceReach = 24.0; // light bouncing off anything further away is ignored
+
+struct Hit { float t; vec3 normal; int look; ivec3 cell; };
+
+// ---- Random numbers ----
+
+uint seed;
+float random()
+{
+    seed = seed * 747796405u + 2891336453u;
+    uint word = ((seed >> ((seed >> 28u) + 4u)) ^ seed) * 277803737u;
+    return float((word >> 22u) ^ word) / 4294967296.0;
+}
+vec3 randomDirection()
+{
+    float z = random() * 2.0 - 1.0, a = random() * 6.2831853;
+    return vec3(sqrt(max(1.0 - z * z, 0.0)) * vec2(cos(a), sin(a)), z);
+}
+float hash(vec3 p)
+{
+    p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yxz + 33.33);
+    return fract((p.x + p.y) * p.z);
+}
+float noise(vec2 p)
+{
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(vec3(i, 7)), hash(vec3(i + vec2(1, 0), 7)), f.x),
+               mix(hash(vec3(i + vec2(0, 1), 7)), hash(vec3(i + vec2(1, 1), 7)), f.x), f.y);
+}
+
+// ---- Rays against the world ----
+
+// Where a block is stored: the grid wraps around, see Voxels in Scene.h.
+ivec3 stored(ivec3 cell) { return (cell + uOrigin) & (textureSize(uBlocks, 0) - 1); }
+
+bool blocksLight(int id) { return id != 0 && looks[id].traits.x == 0.0 && looks[id].color.a == 0.0; }
+
+// Walks the grid from block to block and stops where the block differs from `medium`, the block
+// the ray is travelling in (0 = air). With onlyOpaque it instead stops at anything blocking light.
+void traceBlocks(vec3 from, vec3 dir, int medium, bool onlyOpaque, inout Hit hit)
+{
+    dir = mix(dir, vec3(1e-7), lessThan(abs(dir), vec3(1e-7)));
+    vec3 inverse = 1.0 / dir;
+    ivec3 forward = ivec3(greaterThan(dir, vec3(0)));
+    ivec3 gridSize = textureSize(uBlocks, 0);
+    ivec3 cell = ivec3(floor(from));
+    vec3 entered = vec3(0, 1, 0); // the axis we last moved along
+    float t = 0.0;
+
+    for (int i = 0; i < 512 && t < hit.t; ++i)
+    {
+        if (any(lessThan(cell, ivec3(0))) || any(greaterThanEqual(cell, gridSize)))
+            break;
+        bool emptyBrick = texelFetch(uBricks, stored(cell) >> 3, 0).r == 0u;
+        int id = emptyBrick ? 0 : int(texelFetch(uBlocks, stored(cell), 0).r);
+        if (onlyOpaque ? blocksLight(id) : id != medium)
+        {
+            hit = Hit(t, entered * vec3(1 - 2 * forward), id, cell);
+            return;
+        }
+        int size = emptyBrick ? 8 : 1; // leap over empty chunks
+        ivec3 low = emptyBrick ? cell & ~7 : cell;
+        vec3 exits = (vec3(low + forward * size) - from) * inverse;
+        t = min(min(exits.x, exits.y), exits.z);
+        entered = exits.x == t ? vec3(1, 0, 0) : exits.y == t ? vec3(0, 1, 0) : vec3(0, 0, 1);
+        cell = clamp(ivec3(floor(from + dir * t)), low, low + size - 1);
+        cell = mix(cell, low - 1 + forward * (size + 1), bvec3(entered));
+    }
+}
+
+void traceShapes(vec3 from, vec3 dir, bool fromCamera, inout Hit hit)
+{
+    for (int o = 0; o < uObjectCount; ++o)
+    {
+        Object object = objects[o];
+        vec3 away = from - object.bounds.xyz;
+        float b = dot(away, dir), c = dot(away, away) - object.bounds.w * object.bounds.w;
+        if ((fromCamera && object.info.z != 0) || (c > 0.0 && (b > 0.0 || b * b < c)))
+            continue;
+        for (int i = object.info.x; i < object.info.y; ++i)
+        {
+            Shape shape = shapes[i];
+            mat3 turn = mat3(shape.center.w, 0, shape.halfSize.w, 0, 1, 0, -shape.halfSize.w, 0, shape.center.w);
+            vec3 p = (from - shape.center.xyz) * turn / shape.halfSize.xyz;
+            vec3 d = dir * turn / shape.halfSize.xyz + 1e-7;
+            float t;
+            vec3 n;
+            if (shape.info.y != 0)
+            {
+                float A = dot(d, d), B = dot(p, d), D = B * B - A * (dot(p, p) - 1.0);
+                if (D < 0.0) continue;
+                t = (-B - sqrt(D)) / A;
+                n = (p + d * t) / shape.halfSize.xyz;
+            }
+            else
+            {
+                vec3 enter = (-sign(d) - p) / d, leave = (sign(d) - p) / d;
+                t = max(max(enter.x, enter.y), enter.z);
+                if (t > min(min(leave.x, leave.y), leave.z)) continue;
+                n = -sign(d) * step(enter.yzx, enter) * step(enter.zxy, enter);
+            }
+            if (t > 0.0 && t < hit.t)
+                hit = Hit(t, normalize(turn * n), shape.info.x, ivec3(-1));
+        }
+    }
+}
+
+Hit trace(vec3 from, vec3 dir, float reach, int medium, bool onlyOpaque, bool fromCamera)
+{
+    Hit hit = Hit(reach, vec3(0), Nothing, ivec3(-1));
+    traceBlocks(from, dir, medium, onlyOpaque, hit);
+    traceShapes(from, dir, fromCamera, hit);
+    return hit;
+}
+
+bool blocked(vec3 from, vec3 dir, float reach) { return trace(from, dir, reach, 0, true, false).look != Nothing; }
+
+// ---- Colours ----
+
+vec3 skyGlow(vec3 dir)
+{
+    float toSun = max(dot(dir, uSunDirection), 0.0);
+    return mix(uHorizon, uZenith, sqrt(clamp(dir.y, 0.0, 1.0)))
+         + uSunColor * (0.03 * pow(toSun, 8.0) + 0.08 * pow(toSun, 90.0));
+}
+
+// Far away land fades into the sky, completely so before the edge of the grid comes into view.
+float haze(float dist)
+{
+    float limit = float(textureSize(uBlocks, 0).x) * 0.5 - 32.0;
+    return 1.0 - exp(-4.5 * pow(dist / limit, 3.0));
+}
+
+vec3 sky(vec3 dir)
+{
+    vec3 color = skyGlow(dir);
+    color += uSunColor * 12.0 * smoothstep(0.9994, 0.9997, dot(dir, uSunDirection));
+    if (dir.y > 0.01)
+    {
+        color += uStars * step(0.9985, hash(floor(dir * 180.0)));
+        vec2 p = (uEye.xz + vec2(uOrigin.xz) + dir.xz / dir.y * 160.0) * 0.008 + uTime * 0.004;
+        float cloud = noise(p) * 0.55 + noise(p * 2.3 + 5.0) * 0.3 + noise(p * 5.1) * 0.15;
+        vec3 lit = uHorizon * 0.6 + uSunColor * 0.25;
+        color = mix(color, lit, 0.85 * smoothstep(0.52, 0.72, cloud) * smoothstep(0.01, 0.25, dir.y));
+    }
+    return color;
+}
+
+vec3 surfaceColor(Hit hit, vec3 p, float dist)
+{
+    Look look = looks[hit.look];
+    if (hit.look >= FirstShapeLook)
+        return look.color.rgb;
+
+    ivec3 cell = ivec3(floor(p - hit.normal * 0.5));
+    p += vec3(((cell + uOrigin) & 1023) - cell); // textures stay in place when the grid moves
+    bool top = hit.normal.y > 0.5, side = hit.normal.y == 0.0;
+    vec2 uv = !side ? p.xz : hit.normal.x != 0.0 ? p.zy : p.xy;
+    vec2 pixel = floor(uv * 16.0);
+    vec3 face = floor(p - hit.normal * 0.5) + hit.normal * 0.3;
+    float detail = clamp(1.3 - dist / 70.0, 0.0, 1.0); // fine texture only flickers far away
+
+    float fringe = 0.72 + 0.2 * hash(vec3(pixel.x, face.xz));
+    vec3 color = top || (side && fract(p.y) > fringe) ? look.top.rgb : look.color.rgb;
+
+    int pattern = int(look.traits.w);
+    if (pattern != 0)
+    {
+        float row = floor(uv.y * 4.0);
+        float along = pattern == 1 ? uv.x * 2.0 + 0.5 * mod(row, 2.0) : uv.x * 0.5 + hash(vec3(row, 3, 9)) * 4.0;
+        bool gap = fract(uv.y * 4.0) < (pattern == 1 ? 0.2 : 0.12) || fract(along) < (pattern == 1 ? 0.1 : 0.03);
+        color *= mix(1.0, (gap ? 0.6 : 1.0) * (0.85 + 0.25 * hash(vec3(row, floor(along), 5))), detail);
+    }
+    float speckle = hash(vec3(pixel, dot(face, vec3(3, 17, 31))));
+    return color * (1.0 - look.traits.z * (speckle * detail + 0.5 * hash(face)));
+}
+
+// ---- Light arriving at a surface ----
+
+vec3 sunlight(vec3 p, vec3 normal)
+{
+    float facing = dot(normal, uSunDirection);
+    return facing <= 0.0 || blocked(p, uSunDirection, Far) ? vec3(0) : uSunColor * facing;
+}
+
+float lampStrength(Light light, vec3 p, vec3 normal)
+{
+    vec3 to = light.position.xyz - p;
+    float d2 = dot(to, to), fade = max(1.0 - d2 / 900.0, 0.0);
+    return max(dot(normal, to), 0.0) / sqrt(d2 + 1e-4) / (d2 + 0.5) * fade * fade;
+}
+
+// Picks one lamp at random, preferring those that matter most here, and checks if it is visible.
+vec3 lamplight(vec3 p, vec3 normal)
+{
+    float total = 0.0;
+    int pick = -1;
+    for (int i = 0; i < uLightCount; ++i)
+    {
+        float weight = lampStrength(lights[i], p, normal) * dot(lights[i].color.rgb, vec3(0.33));
+        total += weight;
+        if (random() * total < weight)
+            pick = i;
+    }
+    if (pick < 0)
+        return vec3(0);
+    vec3 color = lights[pick].color.rgb;
+    vec3 to = lights[pick].position.xyz + randomDirection() * lights[pick].position.w - p;
+    float dist = length(to);
+    return blocked(p, to / dist, dist - 0.02) ? vec3(0) : color / dot(color, vec3(0.33)) * total;
+}
+
+// What a mirror or water surface shows. No randomness here, so reflections are never noisy.
+vec3 reflection(vec3 from, vec3 dir)
+{
+    Hit hit = trace(from, dir, Far, 0, false, false);
+    if (hit.look > 0 && looks[hit.look].traits.x > 0.0 && looks[hit.look].traits.y == 0.0) // look through glass
+        hit = trace(from, dir, Far, 0, true, false);
+    if (hit.look == Nothing)
+        return sky(dir);
+    vec3 p = from + dir * hit.t, out_ = p + hit.normal * 1e-3;
+    vec3 ambient = mix(uHorizon, uZenith, 0.5) * (0.5 + 0.2 * hit.normal.y);
+    vec3 light = sunlight(out_, hit.normal) + ambient * (blocked(out_, normalize(hit.normal + vec3(0.1, 1.2, 0.1)), Far) ? 0.12 : 1.0);
+    for (int i = 0; i < uLightCount; ++i)
+        light += lights[i].color.rgb * lampStrength(lights[i], out_, hit.normal);
+    vec3 color = surfaceColor(hit, p, hit.t + 30.0);
+    return mix(color * (light + looks[hit.look].color.a), skyGlow(dir), haze(hit.t));
+}
+
+float fresnel(float base, vec3 dir, vec3 normal)
+{
+    return base + (1.0 - base) * pow(1.0 - clamp(-dot(dir, normal), 0.0, 1.0), 5.0);
+}
+
+void main()
+{
+    ivec2 pixel = ivec2(gl_FragCoord.xy);
+    seed = uint(pixel.x + pixel.y * uSize.x) * 1973u + uint(uFrame) * 926353u;
+    random();
+
+    vec3 dir = cameraRay(uView, gl_FragCoord.xy), from = uEye;
+    vec3 passes = vec3(1), sharp = vec3(0); // how much light still gets through / colour collected so far
+    int medium = int(texelFetch(uBlocks, stored(ivec3(floor(uEye))), 0).r);
+    float dist = 0.0;
+    Hit hit;
+    vec3 p;
+
+    // Go through water and glass until something solid (or the sky) is reached.
+    for (int layer = 0; layer < 8; ++layer)
+    {
+        hit = trace(from, dir, Far, medium, false, true);
+        float murk = looks[medium].traits.y;
+        if (murk > 0.0)
+        {
+            float fade = exp(-min(hit.t, 60.0) * murk);
+            sharp += passes * (1.0 - fade) * looks[medium].color.rgb * (uSunColor * max(uSunDirection.y, 0.0) * 0.4 + uZenith * 0.6);
+            passes *= fade * mix(vec3(1), looks[medium].color.rgb, 1.0 - fade);
+        }
+        if (hit.look == Nothing)
+        {
+            sharp += passes * sky(dir);
+            break;
+        }
+        dist += hit.t;
+        p = from + dir * hit.t;
+        bool seeThrough = hit.look == 0 || looks[hit.look].traits.x > 0.0;
+        if (!seeThrough)
+            break;
+        if (looks[hit.look].traits.y > 0.0) // water: fog has to end up in front of it
+        {
+            float fog = haze(dist);
+            sharp += passes * fog * skyGlow(dir);
+            passes *= 1.0 - fog;
+        }
+        if (hit.look != 0)
+        {
+            vec3 normal = hit.normal;
+            if (murk == 0.0 && looks[hit.look].traits.y > 0.0 && normal.y > 0.5) // ripples
+            {
+                vec2 q = p.xz + vec2(uOrigin.xz);
+                vec2 wave = vec2(cos(q.x * 1.7 + q.y * 0.6 + uTime * 1.3) + cos(q.x * 3.1 - q.y * 2.3 - uTime * 1.9),
+                                 cos(q.y * 1.9 - q.x * 0.8 + uTime * 1.1) + cos(q.y * 3.7 + q.x * 1.4 + uTime * 2.3));
+                normal = normalize(vec3(wave.x, 0, wave.y) * 0.025 / (1.0 + dist * 0.03) + vec3(0, 1, 0));
+            }
+            float shine = fresnel(looks[hit.look].top.a, dir, normal);
+            vec3 bounced = reflect(dir, normal);
+            bounced.y = hit.normal.y > 0.5 ? max(bounced.y, 0.002) : bounced.y;
+            sharp += passes * shine * reflection(p + hit.normal * 1e-3, normalize(bounced));
+            passes *= (1.0 - shine) * (murk == 0.0 && looks[hit.look].traits.y == 0.0 ? mix(vec3(1), looks[hit.look].color.rgb, 0.3) : vec3(1));
+        }
+        medium = hit.look;
+        from = p - hit.normal * 1e-3;
+    }
+
+    if (hit.look <= 0)
+    {
+        outAlbedo = outLight = vec4(0);
+        outSharp = vec4(sharp, 1);
+        outSurface = vec4(0, 0, 0, -1);
+        return;
+    }
+
+    Look look = looks[hit.look];
+    vec3 color = surfaceColor(hit, p, dist);
+    vec3 surface = p + hit.normal * 1e-3;
+
+    if (hit.cell == uHighlight && uHighlight.x >= 0) // outline of the block being looked at
+    {
+        vec3 edge = 0.5 - abs(fract(p - hit.normal * 0.5) - 0.5) + abs(hit.normal);
+        if (min(min(edge.x, edge.y), edge.z) < 0.02)
+            sharp += passes * (0.12 + 0.5 * uZenith); // glows a little so it shows in the dark
+    }
+    if (look.top.a > 0.0)
+    {
+        float shine = fresnel(look.top.a, dir, hit.normal);
+        sharp += passes * shine * color * reflection(surface, reflect(dir, hit.normal));
+        passes *= 1.0 - shine;
+    }
+    float fog = medium == 0 ? haze(dist) : 0.0;
+    sharp += passes * fog * skyGlow(dir);
+    passes *= 1.0 - fog;
+    sharp += passes * color * (look.color.a + sunlight(surface, hit.normal));
+
+    // Soft light: a lamp, plus whatever one random ray finds - the sky, or light off another surface.
+    vec3 light = lamplight(surface, hit.normal);
+    vec3 bounce = normalize(hit.normal + randomDirection() * 0.999);
+    Hit other = trace(surface, bounce, BounceReach, 0, true, false);
+    if (other.look == Nothing)
+        light += skyGlow(bounce) * SkyLight;
+    else
+    {
+        vec3 q = surface + bounce * other.t, away = q + other.normal * 1e-3;
+        light += surfaceColor(other, q, 100.0) * (sunlight(away, other.normal) + lamplight(away, other.normal) + uZenith * 0.06);
+    }
+
+    outAlbedo = vec4(passes * color, 1);
+    outLight = vec4(light, 1);
+    outSharp = vec4(sharp, 1);
+    outSurface = vec4(hit.normal, dist);
+}

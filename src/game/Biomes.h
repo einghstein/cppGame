@@ -1,0 +1,19 @@
+#pragma once
+#include "Chunk.h"
+#include <span>
+
+// A kind of landscape. To add one, add an entry to the table in Biomes.cpp: where its climate
+// comes closest it appears by itself, and the ground blends smoothly into its neighbours.
+struct Biome
+{
+    const char* name;
+    float temperature, wetness; // the climate it likes best, each 0..1
+    Block surface, below;       // top block, and the few blocks under it
+    float height;               // of flat land above the sea, in metres
+    float hills;                // extra height of hills
+    float mountains;            // extra height where mountains rise
+    float plantDensity;         // 0 = none, 1 = a plant on almost every free spot
+    void (*plant)(Chunk&, Cell root, unsigned seed);
+};
+
+std::span<const Biome> biomes();
