@@ -20,6 +20,8 @@ constexpr SoundType table[] = {
     {Sound::Door, {.seconds = 0.22f, .from = 140, .to = 260, .noise = 0.35f, .volume = 0.6f, .swell = 0.05f}},
     {Sound::Eat, {.seconds = 0.11f, .from = 900, .to = 350, .noise = 0.85f, .volume = 0.5f, .times = 3}},
     {Sound::Baa, {.seconds = 0.09f, .from = 460, .to = 400, .noise = 0.2f, .volume = 0.4f, .swell = 0.02f, .times = 6}},
+    {Sound::Bang, {.seconds = 1.1f, .from = 700, .to = 60, .noise = 1, .volume = 1}},
+    {Sound::Whistle, {.seconds = 1.3f, .from = 600, .to = 2300, .noise = 0.35f, .volume = 0.3f, .swell = 0.1f}},
     {Sound::Bird, {.seconds = 0.13f, .from = 2300, .to = 3300, .volume = 0.3f, .times = 3}},
     {Sound::Cricket, {.seconds = 0.045f, .from = 4300, .to = 4100, .noise = 0.1f, .volume = 0.2f, .times = 9}},
     {Sound::Wind, {.seconds = 3, .from = 260, .to = 420, .noise = 1, .volume = 0.9f, .swell = 1.2f}},

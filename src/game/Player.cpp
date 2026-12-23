@@ -6,8 +6,8 @@
 namespace
 {
 constexpr float Width = 0.6f, Height = 1.8f, EyeHeight = 1.62f;
-constexpr float WalkSpeed = 4.6f, SprintSpeed = 7.5f, SwimSpeed = 3.2f;
-constexpr float GroundGrip = 55, AirGrip = 14, WaterGrip = 16; // how quickly speed changes
+constexpr float WalkSpeed = 4.6f, SprintSpeed = 7.5f, SwimSpeed = 3.2f, ClimbSpeed = 3.5f;
+constexpr float GroundGrip = 55, AirGrip = 14, WaterGrip = 16, LadderGrip = 90; // how quickly speed changes
 constexpr float JumpSpeed = 8.4f;     // enough to clear one block, not two
 constexpr float JumpGrace = 0.1f;     // you can still jump this long after walking off an edge
 constexpr float Reach = 5;
@@ -15,7 +15,6 @@ constexpr float SafeLanding = 15.5f;  // speed of falling 4 blocks
 constexpr float LandingDamage = 0.6f; // for each m/s above that
 constexpr float HurtPause = 0.7f;     // nothing can hurt you again this soon
 constexpr float RecoverAfter = 6, RecoverSpeed = 0.4f; // seconds, health per second
-constexpr float SometimesChance = 0.2f; // of getting BlockType::sometimes
 constexpr float StepLength = 1.65f;    // metres
 }
 
@@ -36,7 +35,8 @@ void Player::update(Game& game, float dt)
 {
     const bool wasInWater = inWater;
     look(game);
-    move(game.input, dt);
+    const bool onLadder = typeOf(game.world.get(cellAt(position))).climbable || typeOf(game.world.get(cellAt(bounds().center()))).climbable;
+    move(game.input, onLadder, dt);
     applyPhysics(game.world, dt);
     if (inWater && !wasInWater && velocity.y < -3)
         game.sound(Sound::Splash, position, -velocity.y / 15);
@@ -85,7 +85,7 @@ void Player::look(const Game& game)
     pitch = std::clamp(pitch - game.input.lookY * speed, -1.55f, 1.55f);
 }
 
-void Player::move(const Input& input, float dt)
+void Player::move(const Input& input, bool onLadder, float dt)
 {
     Vec3 wish;
     if (input.down(Controls::Forward)) wish += directionFrom(yaw, 0);
@@ -98,7 +98,13 @@ void Player::move(const Input& input, float dt)
     const Vec3 change = normalize(wish) * topSpeed - Vec3{velocity.x, 0, velocity.z};
     velocity += normalize(change) * std::min(length(change), grip * dt);
 
-    if (input.down(Controls::Jump))
+    gravity = onLadder ? 0 : 1;
+    if (onLadder) // up with Jump, or wherever we look while walking. Otherwise we hold on
+    {
+        const float up = input.down(Controls::Jump) ? 1 : input.down(Controls::Forward) ? std::sin(pitch) : 0;
+        velocity.y = approach(velocity.y, up * ClimbSpeed, LadderGrip * dt);
+    }
+    else if (input.down(Controls::Jump))
     {
         if (inWater)
             velocity.y = approach(velocity.y, SwimSpeed, 30 * dt);
@@ -118,14 +124,20 @@ void Player::useHands(Game& game, float dt)
             inventory.selectInRow(place);
     if (input.pressed(Controls::Backpack))
         inventory.nextRow();
+    if (input.pressed(Controls::Move))
+    {
+        inventory.move();
+        game.sound(Sound::Click, position);
+    }
     if (input.pressed(Controls::Torch))
     {
         torchOn = !torchOn;
         game.sound(Sound::Click, position);
     }
-    if (game.crafting.isOpen())
+    if (!game.crafting.isOpen())
+        inventory.selectInRow(inventory.selectedSlot() - inventory.rowStart() - input.wheel);
+    if (game.crafting.isOpen() || game.map.isOpen())
         return target.reset();
-    inventory.selectInRow(inventory.selectedSlot() - inventory.rowStart() - input.wheel);
     if (discarding(input, Controls::Discard, dt))
         inventory.useSelected();
 
@@ -169,12 +181,9 @@ void Player::hit(Game& game)
     const BlockType& type = typeOf(game.world.get(target->cell));
     if (!type.breakable)
         return;
-    game.world.remove(target->cell);
+    game.dig(target->cell);
     game.sound(type.sound, target->cell.center());
     game.spawn<Crumbs>(target->cell, type.look);
-    game.give(type.drops ? type.drops : type.id);
-    if (type.sometimes && randomBetween(0, 1) < SometimesChance)
-        game.give(type.sometimes);
 }
 
 bool Player::placeSelectedBlock(Game& game)
@@ -182,12 +191,12 @@ bool Player::placeSelectedBlock(Game& game)
     if (!target)
         return false;
     const Cell place = target->cell + target->normal;
-    if (game.world.solid(place) || place.y >= World::Height - 2) // there must be room to stand on top
+    const Block block = inventory.selectedItem().block(), there = game.world.get(place);
+    if (typeOf(there).solid || typeOf(there).breakable || place.y >= World::Height - 2) // there must be room to stand on top
         return false;
     for (const auto& entity : game.entities)
-        if (entity->touchable && entity->bounds().overlaps(place))
+        if (typeOf(block).solid && entity->touchable && entity->bounds().overlaps(place))
             return false;
-    const Block block = inventory.selectedItem().block();
     game.world.set(place, block);
     if (game.world.get(place) != block)
         return false;

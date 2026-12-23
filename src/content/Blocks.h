@@ -10,6 +10,7 @@ enum class Block : std::uint8_t
     Lamp, LampOff, Mirror, AutumnLeaves, PineLeaves, Cactus, Crystal,
     StoneBricks, Jelly, Bed, SeededSoil,
     Door, OpenDoor, Wool,
+    CoalOre, GoldOre, Gold, Ladder,
     Count
 };
 
@@ -21,6 +22,7 @@ struct BlockType
     bool solid = true;
     bool liquid = false;
     bool breakable = true;
+    bool climbable = false;
     Item drops = {};                             // what you get for breaking it; nothing given = the block itself
     Item sometimes = {};                         // what you also get now and then
     Sound sound = Sound::Stone;                  // of walking on it, placing it and breaking it

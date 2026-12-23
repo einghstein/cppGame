@@ -4,12 +4,16 @@
 #include "game/Game.h"
 #include "content/Creatures.h"
 #include "content/Goals.h"
+#include "content/Bomb.h"
 #include "content/Crumbs.h"
+#include "content/Firework.h"
 #include "content/Fish.h"
+#include "content/Ores.h"
 #include "content/Shade.h"
 #include "content/Sheep.h"
 #include "content/Slime.h"
 #include "content/SlimeBall.h"
+#include "content/Sparks.h"
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -76,6 +80,12 @@ struct Arena : Game
     void placePlayer(Vec3 spot) { player.respawnAt(middle.corner() + spot); }
     Vec3 where() const { return player.position - middle.corner(); }
 };
+
+template <class T>
+int countOf(const Game& game)
+{
+    return int(std::count_if(game.entities.begin(), game.entities.end(), [](const auto& entity) { return dynamic_cast<const T*>(entity.get()); }));
+}
 
 void walking()
 {
@@ -474,6 +484,219 @@ void backpack()
     for (int row = 1; row < Inventory::Rows; ++row)
         play(g, 0.02f, {Controls::Backpack});
     check(inventory.rowStart() == 0, "after the last row comes the first again");
+}
+
+void movingThings()
+{
+    Arena g;
+    Inventory& inventory = g.player.inventory;
+    inventory = {};
+    inventory.put(0, {Block::Planks, 5});
+    inventory.put(Inventory::RowLength + 3, {Block::Bricks, 7});
+    play(g, 0.02f, {Controls::Move});
+    check(inventory.slotToMove() == 0, "G marks what you hold");
+    play(g, 0.02f, {Controls::Backpack});
+    play(g, 0.02f, {Controls::hotbarSlot(3)});
+    play(g, 0.02f, {Controls::Move});
+    const auto holds = [&](int slot, Item item, int count) { return inventory.stacks()[std::size_t(slot)].item == item && inventory.stacks()[std::size_t(slot)].count == count; };
+    check(holds(0, Block::Bricks, 7) && holds(Inventory::RowLength + 3, Block::Planks, 5) && inventory.slotToMove() < 0, "G again swaps it with the other slot, also between rows");
+    play(g, 0.02f, {Controls::Move});
+    play(g, 0.02f, {Controls::hotbarSlot(5)});
+    play(g, 0.02f, {Controls::Move});
+    check(holds(Inventory::RowLength + 5, Block::Planks, 5) && inventory.count(Block::Planks) == 5, "or puts it into an empty one");
+    play(g, 0.02f, {Controls::Move});
+    play(g, 0.02f, {Controls::Move});
+    check(holds(Inventory::RowLength + 5, Block::Planks, 5) && inventory.slotToMove() < 0, "in the same slot nothing happens");
+    play(g, 0.02f, {Controls::hotbarSlot(8)});
+    play(g, 0.02f, {Controls::Move});
+    check(inventory.slotToMove() < 0, "an empty hand has nothing to move");
+}
+
+void ladders()
+{
+    Arena g;
+    for (int z = -28; z <= -2; ++z)
+        for (int x = -28; x <= 28; ++x)
+            for (int y = 0; y < 6; ++y)
+                g.put({x, y, z}, Block::Stone);
+    for (int y = 0; y < 6; ++y)
+        g.put({0, y, -1}, Block::Ladder);
+    play(g, 0.5f, {Controls::Forward});
+    check(std::abs(g.where().y) < 0.01f && g.where().z < -0.6f, "you can walk into a ladder");
+    play(g, 0.8f, {Controls::Jump});
+    const float high = g.where().y;
+    play(g, 2);
+    check(high > 1.5f && std::abs(g.where().y - high) < 0.3f, "Space climbs it, and you hold on when you let go");
+    g.player.pitch = -1.2f;
+    play(g, 0.4f, {Controls::Forward});
+    check(g.where().y < high - 0.7f, "looking down and walking climbs down");
+    g.player.pitch = 0;
+    play(g, 3, {Controls::Jump, Controls::Forward});
+    check(g.where().y >= 6 && g.where().z < -2.5f && g.player.health == Player::MaxHealth, "at the top you step off");
+
+    g.placePlayer({0.5f, 0, 3.5f});
+    g.player.yaw = Pi;
+    g.player.inventory.put(0, {Block::Ladder, 5});
+    g.player.inventory.select(0);
+    for (int y = 0; y < 3; ++y)
+        g.put({0, y, 4}, Block::Stone);
+    play(g, 0.02f, {Controls::Place});
+    play(g, 0.5f);
+    check(g.at({0, 1, 3}) == Block::Ladder && g.count(Block::Ladder) == 4, "a ladder fits where you stand");
+    play(g, 0.02f, {Controls::Place});
+    play(g, 0.5f);
+    check(g.count(Block::Ladder) == 4 && g.at({0, 1, 3}) == Block::Ladder, "but not a second one in the same place");
+    g.placePlayer({0.5f, 0, 1.5f});
+    play(g, 0.02f, {Controls::Break});
+    check(g.at({0, 1, 3}) == Block::Air && g.count(Block::Ladder) == 5, "it can be taken down again");
+}
+
+void oresInTheGround()
+{
+    const WorldGen generator(3);
+    std::map<Block, int> found;
+    bool right = true;
+    constexpr int Pieces = 100;
+    for (int i = 0; i < Pieces; ++i)
+    {
+        const Chunk chunk = generator.generate({(i % 10) * 160, 0, (i / 10) * 160});
+        for (const Cell cell : chunk.used())
+            for (const Ore& ore : ores())
+                if (chunk.get(cell) == ore.block)
+                {
+                    ++found[ore.block];
+                    right &= cell.y > ore.lowest - ore.size && cell.y < ore.highest + ore.size;
+                }
+    }
+    for (const Ore& ore : ores())
+    {
+        std::printf("      %s: %.1f blocks in each piece of land\n", typeOf(ore.block).name, double(found[ore.block]) / Pieces);
+        check(found[ore.block] > Pieces, std::string(typeOf(ore.block).name) + " can be found");
+        check(typeOf(ore.block).drops && ore.lowest < ore.highest, "and gives something useful");
+    }
+    check(right, "only as high and as deep as the table says");
+}
+
+void bombs()
+{
+    Arena g;
+    for (int y = -4; y < -1; ++y)
+        for (int z = -28; z <= 28; ++z)
+            for (int x = -28; x <= 28; ++x)
+                g.put({x, y, z}, Block::Dirt);
+    g.put({0, -2, -9}, Block::Bedrock);
+    Sheep& sheep = g.spawn<Sheep>(g.middle.corner() + Vec3{2.5f, 0, -8.5f});
+    Bomb& bomb = g.spawn<Bomb>(g.middle.corner() + Vec3{0.5f, 0, -8.5f});
+    g.player.inventory = {};
+    play(g, 2.5f);
+    check(!bomb.gone && g.at({0, -1, -9}) == Block::Stone, "a bomb takes a moment");
+    sheep.position = g.middle.corner() + Vec3{2.5f, 0, -8.5f};
+    play(g, 0.6f);
+    check(g.at({0, -1, -9}) == Block::Air && g.at({1, -2, -9}) == Block::Air && g.at({0, -1, -13}) == Block::Stone, "and blows a hole into the ground");
+    check(g.at({0, -2, -9}) == Block::Bedrock, "but not into bedrock");
+    check(g.count(Block::Stone) > 8 && g.count(Block::Dirt) > 8, "you get what was there");
+    check(g.count(Block::Wool) == 2, "creatures feel it too");
+    check(g.player.health == Player::MaxHealth && countOf<Sparks>(g) == 1, "from far away it is only pretty");
+    play(g, 1);
+    check(countOf<Sparks>(g) == 0 && countOf<Bomb>(g) == 0, "nothing is left of it");
+
+    g.player.inventory.put(0, {Thing::Bomb, 2});
+    g.player.inventory.select(0);
+    g.placePlayer({0.5f, 0, 10.5f});
+    play(g, 0.02f, {Controls::Place});
+    check(g.count(Thing::Bomb) == 1 && countOf<Bomb>(g) == 1, "you can throw them");
+    play(g, 5);
+    check(g.player.health == Player::MaxHealth, "far enough not to get hurt");
+    g.spawn<Bomb>(g.player.position + Vec3{2, 0, 0});
+    g.spawn<Bomb>(g.player.position + Vec3{4, 0, 0}).onHit(g);
+    play(g, 0.5f);
+    check(countOf<Bomb>(g) == 0, "one sets off the next");
+    check(g.player.health < Player::MaxHealth - 3, "standing next to one hurts");
+
+    Arena sea;
+    for (int y = -8; y < 5; ++y)
+        for (int z = 6; z <= 20; ++z)
+            for (int x = -7; x <= 7; ++x)
+                sea.put({x, y, z}, y < 0 || std::abs(x) == 7 || z == 6 || z == 20 ? Block::Stone : Block::Water);
+    sea.spawn<Bomb>(sea.middle.corner() + Vec3{0.5f, 0, 13.5f});
+    play(sea, 3.5f);
+    int water = 0, air = 0;
+    for (int y = -4; y < 4; ++y)
+        for (int z = 8; z <= 18; ++z)
+            for (int x = -5; x <= 5; ++x)
+            {
+                water += y < 0 && sea.at({x, y, z}) == Block::Water;
+                air += sea.at({x, y, z}) == Block::Air;
+            }
+    check(water > 20 && air == 0, "a hole under water fills with it");
+}
+
+void fireworks()
+{
+    Arena g;
+    g.player.inventory.put(0, {Thing::Firework, 2});
+    g.player.inventory.select(0);
+    play(g, 0.02f, {Controls::Place});
+    check(g.count(Thing::Firework) == 1 && countOf<Firework>(g) == 1, "a firework can be lit");
+    play(g, 1.8f);
+    check(countOf<Firework>(g) == 0 && countOf<Sparks>(g) == 1, "it bursts into sparks");
+    const auto lights = [&]
+    {
+        Scene scene;
+        g.draw(scene, 0);
+        return std::count_if(scene.lights.begin(), scene.lights.end(), [&](const Light& light) { return light.position.y > float(g.middle.y) + 8; });
+    };
+    check(lights() == 1, "high up, and lights up the land");
+    play(g, 2.5f);
+    check(countOf<Sparks>(g) == 0 && lights() == 0, "which fade");
+    for (int z = -3; z <= 3; ++z)
+        for (int x = -3; x <= 3; ++x)
+            g.put({x, 4, z}, Block::Stone);
+    play(g, 0.02f, {Controls::Place});
+    play(g, 0.6f);
+    check(countOf<Sparks>(g) == 1 && g.at({0, 4, 0}) == Block::Stone, "under a roof it bursts right there");
+}
+
+void map()
+{
+    Arena g;
+    const auto picture = [&]
+    {
+        Scene scene;
+        scene.screenWidth = 1280;
+        scene.screenHeight = 720;
+        g.draw(scene, 0);
+        return scene.hud;
+    };
+    const auto shows = [&](const std::string& text)
+    {
+        const auto hud = picture();
+        return std::any_of(hud.begin(), hud.end(), [&](const HudItem& item) { return item.text.find(text) != std::string::npos; });
+    };
+    const auto spots = [&](Block block) // of exactly this colour, so only where the land is flat
+    {
+        const Color wanted = toScreen(typeOf(block).look.color);
+        const auto hud = picture();
+        return std::count_if(hud.begin(), hud.end(), [&](const HudItem& item) { return item.w == 4 && item.color.r == wanted.r && item.color.g == wanted.g && item.color.b == wanted.b; });
+    };
+    check(!shows("Blocks to home"), "the map is closed at first");
+    play(g, 0.1f, {Controls::Map});
+    check(shows("Blocks to home: 0") && spots(Block::Stone) > 100, "M shows the land around you");
+    g.placePlayer({20.5f, 0, 0.5f});
+    play(g, 0.02f);
+    check(shows("Blocks to home: 20"), "and how far home is");
+    const auto before = spots(Block::Snow);
+    for (int z = -28; z <= 28; ++z)
+        for (int x = -28; x <= 28; ++x)
+            g.put({x, 0, z}, Block::Snow);
+    play(g, 1.2f);
+    check(spots(Block::Snow) > before + 100, "it shows what has been built");
+    g.placePlayer({0.5f, 1, 0.5f});
+    g.player.pitch = -1.5f;
+    play(g, 0.5f, {Controls::Break});
+    check(g.at({0, 0, 0}) == Block::Snow, "your hands rest while you look at it");
+    play(g, 0.02f, {Controls::Map});
+    check(!shows("Blocks to home"), "M closes it");
 }
 
 void goalsInOrder()
@@ -1316,7 +1539,7 @@ int main(int argc, char* argv[])
     const struct { const char* name; void (*run)(); } tests[] = {
         {"longWalk", longWalk}, {"farAway", farAway}, {"startingPlaces", startingPlaces}, {"savingAndLoading", savingAndLoading}, // the slow ones first
         {"walking", walking}, {"jumping", jumping}, {"walls", walls}, {"steps", steps}, {"falling", falling},
-        {"building", building}, {"upToTheSky", upToTheSky}, {"ledges", ledges}, {"digging", digging}, {"bits", bits}, {"backpack", backpack}, {"goalsInOrder", goalsInOrder}, {"nature", nature}, {"settings", settings}, {"doors", doors}, {"animals", animals}, {"bed", bed}, {"growing", growing}, {"weather", weather}, {"crafting", crafting},
+        {"building", building}, {"upToTheSky", upToTheSky}, {"ledges", ledges}, {"digging", digging}, {"bits", bits}, {"backpack", backpack}, {"movingThings", movingThings}, {"ladders", ladders}, {"oresInTheGround", oresInTheGround}, {"bombs", bombs}, {"fireworks", fireworks}, {"map", map}, {"goalsInOrder", goalsInOrder}, {"nature", nature}, {"settings", settings}, {"doors", doors}, {"animals", animals}, {"bed", bed}, {"growing", growing}, {"weather", weather}, {"crafting", crafting},
         {"health", health}, {"shades", shades}, {"sounds", sounds}, {"slimes", slimes}, {"slimeBalls", slimeBalls},
         {"blocksAndThings", blocksAndThings}, {"buildingsAndPlants", buildingsAndPlants}, {"everyRecipe", everyRecipe}, {"everyCreature", everyCreature},
         {"controls", controls}, {"screen", screen},

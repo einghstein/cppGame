@@ -9,6 +9,8 @@ namespace
 constexpr float SlotSize = 52, SlotGap = 6;
 constexpr float RowWidth = Inventory::RowLength * (SlotSize + SlotGap) - SlotGap;
 
+constexpr Color Moving{255, 200, 60, 230}; // frame of the slot that is being moved
+
 // Controls the engine or the inventory take care of, listed after the ones in Controls.h.
 constexpr struct { const char *key, *does; } moreControls[] = {
     {"1 - 0, wheel", "choose what to hold"},
@@ -19,12 +21,6 @@ constexpr struct { const char *key, *does; } moreControls[] = {
 };
 
 Color fading(float secondsLeft) { return {255, 255, 255, std::uint8_t(255 * std::clamp(secondsLeft, 0.f, 1.f))}; }
-
-Color toScreen(Vec3 light)
-{
-    const auto part = [](float value) { return std::uint8_t(std::pow(std::clamp(value, 0.f, 1.f), 1 / 2.2f) * 255); };
-    return {part(light.x), part(light.y), part(light.z), 255};
-}
 
 void drawCrosshair(Scene& scene)
 {
@@ -43,8 +39,8 @@ void drawHotbar(Scene& scene, const Inventory& inventory)
         const float x = left + float(i) * (SlotSize + SlotGap);
         const int slot = inventory.rowStart() + i;
         const bool selected = slot == inventory.selectedSlot();
-        if (selected)
-            scene.rect(x - 3, top - 3, SlotSize + 6, SlotSize + 6, {255, 255, 255, 220});
+        if (selected || slot == inventory.slotToMove())
+            scene.rect(x - 3, top - 3, SlotSize + 6, SlotSize + 6, slot == inventory.slotToMove() ? Moving : Color{255, 255, 255, 220});
         scene.rect(x, top, SlotSize, SlotSize, {20, 24, 30, std::uint8_t(selected ? 255 : 150)});
 
         const Stack& stack = inventory.stacks()[std::size_t(slot)];
@@ -73,6 +69,8 @@ void drawBackpack(Scene& scene, const Inventory& inventory)
         for (int i = 0; i < Inventory::RowLength; ++i)
         {
             const float x = left + float(i) * (Size + Gap);
+            if (start + i == inventory.slotToMove())
+                scene.rect(x - 2, top - 2, Size + 4, Size + 4, Moving);
             scene.rect(x, top, Size, Size, {20, 24, 30, 130});
             if (first[i].count > 0)
                 scene.rect(x + 4, top + 4, Size - 8, Size - 8, toScreen(typeOf(first[i].item).color));
@@ -133,11 +131,19 @@ void drawCrafting(Scene& scene, const Game& game)
 // All controls in a few lines, shown for a moment when the game starts.
 void drawHint(Scene& scene, Color color)
 {
-    std::string text;
-    int count = 0;
+    constexpr std::size_t LineLength = 100;
+    std::string text, line;
     for (const Control& control : Controls::all)
-        text += std::string(control.key) + ' ' + control.does + (++count % 4 ? "    " : "\n");
-    scene.text(16, 14, 15, text + "Esc pause, settings and help", color);
+    {
+        const std::string next = std::string(control.key) + ' ' + control.does + "    ";
+        if (line.size() + next.size() > LineLength)
+        {
+            text += line + '\n';
+            line.clear();
+        }
+        line += next;
+    }
+    scene.text(16, 14, 15, text + line + "\nEsc pause, settings and help", color);
 }
 
 void drawDetails(Scene& scene, const Game& game)
@@ -199,6 +205,12 @@ void drawPauseScreen(Scene& scene, const Game& game)
 }
 }
 
+Color toScreen(Vec3 light)
+{
+    const auto part = [](float value) { return std::uint8_t(std::pow(std::clamp(value, 0.f, 1.f), 1 / 2.2f) * 255); };
+    return {part(light.x), part(light.y), part(light.z), 255};
+}
+
 void Hud::update(const Game& game, float dt)
 {
     eyesClosed = approach(eyesClosed, 0, dt / 2);
@@ -238,6 +250,8 @@ void Hud::draw(Scene& scene, const Game& game) const
 
     if (game.crafting.isOpen())
         drawCrafting(scene, game);
+    else if (game.map.isOpen())
+        game.map.draw(scene, game);
     else
         drawCrosshair(scene);
     if (showDetails)

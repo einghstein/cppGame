@@ -1,5 +1,6 @@
 #include "WorldGen.h"
 #include "Noise.h"
+#include "content/Ores.h"
 #include <array>
 
 namespace
@@ -12,7 +13,7 @@ constexpr int PlantSpacing = 5, PlantReach = 4;
 
 // Different numbers for different uses, so that e.g. rivers don't follow the shape of hills.
 enum Use : unsigned { Continent = 1000, Temperature = 2000, Wetness = 3000, Hills = 4000, Mountains = 5000, Ridges = 6000,
-                      Rivers = 7000, CaveA = 8000, CaveB = 9000, CaveMouths = 10000, Crystals = 11000, PlantSpots = 12000, Sites = 13000 };
+                      Rivers = 7000, CaveA = 8000, CaveB = 9000, CaveMouths = 10000, Crystals = 11000, PlantSpots = 12000, Sites = 13000, OreVeins = 14000 };
 
 int divideDown(int value, int by) { return value >= 0 ? value / by : -((-value + by - 1) / by); }
 
@@ -60,6 +61,7 @@ Chunk WorldGen::generate(Cell corner) const
     Chunk chunk{corner};
     const Heights ground = fillGround(chunk);
     carveCaves(chunk, ground);
+    hideOres(chunk);
     const std::vector<Site> sites = sitesNear(chunk);
     growPlants(chunk, sites);
     for (const Site& site : sites)
@@ -144,6 +146,25 @@ void WorldGen::carveCaves(Chunk& chunk, const Heights& ground) const
                 const bool onFloor = typeOf(chunk.get(cell + Cell{0, -1, 0})).solid;
                 const bool crystal = onFloor && y < height - 8 && Noise::random(cell, seed + Crystals) < 0.012f;
                 chunk.set(cell, crystal ? Block::Crystal : Block::Air);
+            }
+        }
+}
+
+// A vein starts at a random spot and wanders through the stone from there.
+void WorldGen::hideOres(Chunk& chunk) const
+{
+    unsigned use = seed + OreVeins;
+    const auto random = [&](int choices) { return int(Noise::random(chunk.corner, use++) * float(choices)); };
+    for (const Ore& ore : ores())
+        for (int vein = 0; vein < ore.veins; ++vein)
+        {
+            Cell cell = chunk.corner + Cell{random(Chunk::Size), ore.lowest + random(ore.highest - ore.lowest + 1), random(Chunk::Size)};
+            for (int i = 0; i < ore.size; ++i)
+            {
+                if (chunk.get(cell) == Block::Stone)
+                    chunk.set(cell, ore.block);
+                const int step = random(2) * 2 - 1, axis = random(3);
+                cell = cell + Cell{axis == 0 ? step : 0, axis == 1 ? step : 0, axis == 2 ? step : 0};
             }
         }
 }

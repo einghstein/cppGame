@@ -2,6 +2,7 @@
 #include "Crafting.h"
 #include "DayNight.h"
 #include "Hud.h"
+#include "Map.h"
 #include "Player.h"
 #include "Random.h"
 #include "Settings.h"
@@ -28,6 +29,8 @@ public:
 
     // Puts something in the player's inventory. False, with a message, if there is no room.
     bool give(Item item, int count = 1);
+
+    void dig(Cell cell); // breaks a block, if that is possible, and gives the player what it drops
 
     // Lets the player hear something. The volume is 0..1 and fades with the distance.
     void sound(Sound sound, Vec3 place, float volume = 1) { sounds.push_back({int(sound), place, volume}); }
@@ -61,6 +64,7 @@ public:
     Vec3 home; // where the player wakes up; changed by sleeping in a bed
     Player& player;
     Crafting crafting;
+    Map map;
     Hud hud;
     int goal = 0; // the current one of goals(), or their number if all are reached
 

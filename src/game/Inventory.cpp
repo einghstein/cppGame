@@ -32,6 +32,13 @@ void Inventory::take(Item item, int count)
         }
 }
 
+void Inventory::move()
+{
+    if (moving >= 0)
+        std::swap(slots[std::size_t(moving)], slots[std::size_t(selected)]);
+    moving = moving < 0 && selectedItem() ? selected : -1;
+}
+
 void Inventory::useSelected()
 {
     if (slots[selected].count > 0)

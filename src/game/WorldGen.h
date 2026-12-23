@@ -36,6 +36,7 @@ private:
 
     Heights fillGround(Chunk& chunk) const;
     void carveCaves(Chunk& chunk, const Heights& ground) const;
+    void hideOres(Chunk& chunk) const;
     void growPlants(Chunk& chunk, const std::vector<Site>& sites) const;
     void putBuilding(Chunk& chunk, const Site& site) const;
 

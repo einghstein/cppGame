@@ -29,7 +29,7 @@ public:
 
 private:
     void look(const Game& game);
-    void move(const Input& input, float dt);
+    void move(const Input& input, bool onLadder, float dt);
     void feelGround(Game& game, float dt);
     void useHands(Game& game, float dt);
     void hit(Game& game);

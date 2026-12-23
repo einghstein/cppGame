@@ -18,12 +18,14 @@ public:
     void select(int slot) { selected = (slot % SlotCount + SlotCount) % SlotCount; }
     void selectInRow(int place) { selected = rowStart() + (place % RowLength + RowLength) % RowLength; }
     void nextRow() { select(selected + RowLength); }
+    void move(); // the first time marks the selected slot, the second time swaps it with the one selected then
 
     const std::array<Stack, SlotCount>& stacks() const { return slots; }
     int selectedSlot() const { return selected; }
+    int slotToMove() const { return moving; } // -1 = none
     int rowStart() const { return selected / RowLength * RowLength; } // the first slot of the row in use
 
 private:
     std::array<Stack, SlotCount> slots;
-    int selected = 0;
+    int selected = 0, moving = -1;
 };

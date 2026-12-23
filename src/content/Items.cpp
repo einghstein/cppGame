@@ -1,5 +1,7 @@
 #include "Items.h"
 #include "Blocks.h"
+#include "Bomb.h"
+#include "Firework.h"
 #include "SlimeBall.h"
 #include "Table.h"
 #include "game/Game.h"
@@ -21,6 +23,18 @@ bool throwIt(Game& game)
     }
     thrown.velocity = player.velocity + direction * Speed;
     game.sound(Sound::Throw, thrown.position);
+    return true;
+}
+
+// Lights a firework on what we look at, or in front of us.
+bool launch(Game& game)
+{
+    const Player& player = game.player;
+    const Vec3 place = player.target ? (player.target->cell + player.target->normal).center() : player.eyePosition() + player.lookDirection();
+    if (game.world.solid(cellAt(place)))
+        return false;
+    game.spawn<Firework>(place);
+    game.sound(Sound::Whistle, place);
     return true;
 }
 
@@ -53,6 +67,10 @@ constexpr ItemType table[] = {
     {.id = Thing::SlimeBall, .name = "Slime ball", .color = SlimeBall::Color, .onUse = throwIt<SlimeBall>},
     {.id = Thing::Seeds, .name = "Seeds", .color = {0.42f, 0.55f, 0.10f}, .onUse = sow},
     {.id = Thing::Fish, .name = "Fish", .color = {0.85f, 0.32f, 0.06f}, .onUse = eat<3>},
+    {.id = Thing::Coal, .name = "Coal", .color = {0.03f, 0.03f, 0.035f}},
+    {.id = Thing::GoldLump, .name = "Gold lump", .color = {0.95f, 0.62f, 0.12f}},
+    {.id = Thing::Bomb, .name = "Bomb", .color = {0.08f, 0.08f, 0.1f}, .onUse = throwIt<Bomb>},
+    {.id = Thing::Firework, .name = "Firework", .color = {0.8f, 0.1f, 0.2f}, .onUse = launch},
 };
 static_assert(describesEvery<Thing>(table), "every Thing needs exactly one entry in this table");
 

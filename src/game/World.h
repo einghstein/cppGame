@@ -37,7 +37,7 @@ public:
     Vec3 standingPlace(Vec3 near) const;  // on top of everything in that column
 
     struct Target { Cell cell, normal; float distance; }; // normal points out of the face that was hit
-    std::optional<Target> raycast(Vec3 from, Vec3 direction, float reach, bool canUse = false) const; // canUse: open doors count too
+    std::optional<Target> raycast(Vec3 from, Vec3 direction, float reach, bool byHand = false) const; // byHand: also stops at what can be broken, such as open doors
 
     // The middle of the nearest lamp within this distance whose light gets there.
     std::optional<Vec3> lampNear(Vec3 place, float radius) const;
@@ -49,6 +49,7 @@ public:
     void restore(Chunk chunk);             // puts back changed land. Call before loadAround
 
     void draw(Scene& scene, Vec3 viewer);
+    Cell visibleCorner() const { return voxels.origin; } // of the land that is kept, ViewSize wide
 
     const WorldGen generator;
 

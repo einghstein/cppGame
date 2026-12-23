@@ -3,6 +3,8 @@
 
 class Game;
 
+Color toScreen(Vec3 light); // from the colours of blocks to those of the screen
+
 // Everything drawn on top of the 3D view.
 class Hud
 {

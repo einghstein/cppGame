@@ -16,7 +16,7 @@ constexpr int FirstShapeLook = 256;   // must match trace.frag
 // Memory layouts shared with trace.frag
 struct GpuLook { Vec3 color; float glow; Vec3 top; float mirror; float clear, murk, grain, pattern; };
 struct GpuShape { Vec3 center; float cosYaw; Vec3 half; float sinYaw; int look, round, pad[2]; };
-struct GpuObject { Vec3 center; float radius; int first, end, hidden, pad; };
+struct GpuObject { Vec3 center; float radius; int first, end, hidden, allGlows; };
 struct GpuLight { Vec3 position; float size; Vec3 color; float pad; };
 
 GpuLook toGpu(const Material& m)
@@ -248,9 +248,13 @@ void Renderer::uploadScene(const Scene& scene)
         for (int s = first; s < end; ++s)
             center += (scene.shapes[s].center - origin) * (1.f / float(end - first));
         float radius = 0;
+        bool allGlows = true;
         for (int s = first; s < end; ++s)
+        {
             radius = std::max(radius, length(scene.shapes[s].center - origin - center) + length(scene.shapes[s].half));
-        objects.push_back({center, radius, first, end, scene.objects[i].hiddenFromCamera, 0});
+            allGlows &= scene.shapes[s].look.glow > 0;
+        }
+        objects.push_back({center, radius, first, end, scene.objects[i].hiddenFromCamera, allGlows});
     }
     for (const Light& l : scene.lights)
         lights.push_back({l.position - origin, l.size, l.color, 0});

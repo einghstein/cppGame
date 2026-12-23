@@ -218,13 +218,13 @@ Vec3 World::standingPlace(Vec3 near) const
     return Cell{column.x, groundHeight(column.x, column.z), column.z}.center() - Vec3{0, 0.5f, 0};
 }
 
-std::optional<World::Target> World::raycast(Vec3 from, Vec3 direction, float reach, bool canUse) const
+std::optional<World::Target> World::raycast(Vec3 from, Vec3 direction, float reach, bool byHand) const
 {
     // Walk from block to block, always crossing whichever block edge comes first.
     Cell cell = cellAt(from), normal;
     for (float distance = 0; distance <= reach;)
     {
-        if (loaded(cell) && (solid(cell) || (canUse && distance > 0 && typeOf(get(cell)).onUse)))
+        if (loaded(cell) && (solid(cell) || (byHand && distance > 0 && typeOf(get(cell)).breakable)))
             return Target{cell, normal, distance};
 
         const Vec3 corner = cell.corner();

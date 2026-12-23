@@ -37,6 +37,10 @@ constexpr BlockType types[] = {
     {.id = Block::Door, .name = "Door", .look = {.color = {0.36f, 0.20f, 0.09f}, .grain = 0.12f, .pattern = Pattern::Planks}, .sound = Sound::Wood, .onUse = swing<Block::OpenDoor>},
     {.id = Block::OpenDoor, .name = "Door (open)", .look = {.color = {0.36f, 0.20f, 0.09f}, .clear = 0.8f, .grain = 0}, .solid = false, .drops = Block::Door, .sound = Sound::Wood, .onUse = swing<Block::Door>},
     {.id = Block::Wool, .name = "Wool", .look = {.color = {0.80f, 0.77f, 0.70f}, .grain = 0.3f}, .sound = Sound::Soft},
+    {.id = Block::CoalOre, .name = "Coal ore", .look = {.color = {0.30f, 0.30f, 0.32f}, .topColor = {0.03f, 0.03f, 0.035f}, .grain = 0.35f, .pattern = Pattern::Spots}, .drops = Thing::Coal},
+    {.id = Block::GoldOre, .name = "Gold ore", .look = {.color = {0.30f, 0.30f, 0.32f}, .topColor = {0.95f, 0.62f, 0.12f}, .grain = 0.35f, .pattern = Pattern::Spots}, .drops = Thing::GoldLump},
+    {.id = Block::Gold, .name = "Gold", .look = {.color = {1.0f, 0.60f, 0.17f}, .mirror = 0.6f, .grain = 0.05f, .pattern = Pattern::Bricks}},
+    {.id = Block::Ladder, .name = "Ladder", .look = {.color = {0.42f, 0.25f, 0.11f}, .clear = 1, .grain = 0.2f, .pattern = Pattern::Ladder}, .solid = false, .climbable = true, .sound = Sound::Wood},
     {.id = Block::SeededSoil, .name = "Seeded soil",
      .look = {.color = {0.26f, 0.15f, 0.08f}, .topColor = {0.42f, 0.55f, 0.10f}, .grain = 0.6f}, .drops = Thing::Seeds, .sound = Sound::Soft, .asTimePasses = growPlant},
 };

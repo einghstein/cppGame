@@ -17,7 +17,7 @@ Press **Esc** in the game to pause, see all controls and change settings. `run.s
 
 The code has three parts. Most of the time you only need the first:
 
-- **`src/content/`** is what exists: blocks, items, recipes, goals, creatures, sounds, landscapes, buildings, controls, settings. Mostly tables you add lines to.
+- **`src/content/`** is what exists: blocks, items, recipes, goals, creatures, sounds, landscapes, ores, buildings, controls, settings. Mostly tables you add lines to.
 - **`src/game/`** is the rules: how walking, digging, making things, health, the world and saving work.
 - **`src/engine/`** is the window, the input, the raytracer and the speaker. You rarely need to touch it.
 
@@ -40,10 +40,11 @@ A name without an ending means a pair: the `.h` says what it offers, the `.cpp` 
 | `Slime`, `Sheep`, `Fish` | Creatures that hop, walk on legs, and swim |
 | `Shade` | The dangerous ghost that flies at night and avoids lamps |
 | `Firefly` | A floating light. The shortest creature to copy |
-| `SlimeBall` | A glowing ball. Copy it for anything you want to throw |
-| `Crumbs` | The bits that fly when a block breaks |
+| `SlimeBall`, `Bomb`, `Firework` | Things to throw or light. Copy one for anything else that flies |
+| `Crumbs`, `Sparks` | The bits that fly when a block breaks or something bursts |
 | `Sounds` | Every sound, in numbers. There are no sound files |
 | `Biomes` | Landscapes: climate, ground, hills, plants, weather, sounds |
+| `Ores` | What hides in the stone: how much, and how deep |
 | `Plants` | Functions that grow a tree or a cactus |
 | `Blueprints` | Buildings, drawn floor by floor with letters |
 | `Controls.h` | Every key and mouse button |
@@ -56,17 +57,18 @@ A name without an ending means a pair: the `.h` says what it offers, the `.cpp` 
 |---|---|
 | `Game` | Holds everything together and decides what happens in which order. Lets time pass, brings creatures, checks the goal, saves every minute |
 | `World` | The blocks around you: loads land as you walk, remembers what you changed, and knows what is solid and what you look at |
-| `WorldGen` | Makes untouched land from the world number: hills, rivers, caves, plants, buildings |
+| `WorldGen` | Makes untouched land from the world number: hills, rivers, caves, ores, plants, buildings |
 | `Chunk.h` | A 16 × 16 piece of land, made and saved as one |
 | `Noise`, `Random.h` | Random numbers: always the same for a place, or new every time |
 | `Entity` | The base of everything that is not a block: gravity, water, collisions |
-| `Player` | Looking, walking, breaking, placing, health, your hand and body |
-| `Inventory` | Three rows of ten slots |
+| `Player` | Looking, walking, climbing, breaking, placing, health, your hand and body |
+| `Inventory` | Three rows of ten slots, and moving things between them |
 | `Crafting` | The list of recipes: choosing one and making it |
 | `Repeat.h` | Lets a held button act again and again |
 | `DayNight` | Time of day, sun and moon, sky colours |
 | `Weather` | When it rains or snows, and how that looks and sounds |
 | `Hud` | Everything drawn on top: slots, health, messages, pause screen |
+| `Map` | The land from above, with the way home |
 | `SaveGame` | Writes a world to a file and reads it back |
 | `Settings` | The current settings, stored in `saves/settings.txt` |
 
@@ -107,7 +109,7 @@ A name without an ending means a pair: the `.h` says what it offers, the `.cpp` 
 | A recipe or a goal | Add a line in `Recipes.cpp` or `Goals.cpp` |
 | A sound | Add its name in `Sounds.h` and a line in `Sounds.cpp`, then play it with `game.sound(Sound::Yours, place)` |
 | A creature | Copy the one closest to it, then add a line in `Creatures.cpp` |
-| A landscape | Add an entry in `Biomes.cpp`; a new plant goes in `Plants` |
+| A landscape or an ore | Add a line in `Biomes.cpp` or `Ores.cpp`; a new plant goes in `Plants` |
 | A building | Draw it in `Blueprints.cpp`, name it in `Blueprints.h`, add it to the list at the bottom of the `.cpp` |
 | A setting | Add its name in `Options.h` and a line in `Options.cpp`, then read it with `game.settings[Option::Yours]` |
 | A control | Add it to `Controls.h`, in both places there. Ask for it with `game.input.pressed(Controls::Yours)` |
@@ -115,4 +117,4 @@ A name without an ending means a pair: the `.h` says what it offers, the `.cpp` 
 | Something saved | Add an entry to the table in `SaveGame.cpp`. Old worlds still load |
 | Something bigger | Write a class like `Weather`, add it to `Game.h`, and call it in `Game::tick` and `Game::draw` |
 
-Then run `make test`. It tries out everything in the tables and names what is wrong. If you change biomes, plants or buildings, land you have built on stays, but untouched land in existing worlds changes.
+Then run `make test`. It tries out everything in the tables and names what is wrong. If you change biomes, ores, plants or buildings, land you have built on stays, but untouched land in existing worlds changes.

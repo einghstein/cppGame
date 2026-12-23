@@ -7,6 +7,7 @@
 namespace
 {
 constexpr float AutosaveSeconds = 60;
+constexpr float SometimesChance = 0.2f; // of getting BlockType::sometimes
 constexpr float SkipSpeed = 60; // how much faster time passes while the skip key is held
 }
 
@@ -169,6 +170,17 @@ bool Game::give(Item item, int count)
     return false;
 }
 
+void Game::dig(Cell cell)
+{
+    const BlockType& type = typeOf(world.get(cell));
+    if (!type.breakable)
+        return;
+    world.remove(cell);
+    give(type.drops ? type.drops : type.id);
+    if (type.sometimes && randomBetween(0, 1) < SometimesChance)
+        give(type.sometimes);
+}
+
 void Game::tick(const Input& newInput)
 {
     input = newInput;
@@ -178,6 +190,7 @@ void Game::tick(const Input& newInput)
     if (input.pressed(Controls::Respawn))
         goHome();
     crafting.update(*this, TickSeconds);
+    map.update(*this);
 
     // By index, because update() may spawn new entities.
     for (std::size_t i = 0; i < entities.size(); ++i)

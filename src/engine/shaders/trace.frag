@@ -9,7 +9,7 @@ layout(location = 3) out vec4 outSurface; // normal, distance (negative = sky)
 
 struct Look { vec4 color; vec4 top; vec4 traits; };  // color.a = glow, top.a = mirror, traits = clear, murk, grain, pattern
 struct Shape { vec4 center; vec4 halfSize; ivec4 info; }; // .w = cos/sin of yaw, info = look, round
-struct Object { vec4 bounds; ivec4 info; };          // bounding ball, info = first shape, end, hidden from camera
+struct Object { vec4 bounds; ivec4 info; };          // bounding ball, info = first shape, end, hidden from camera, all of it glows
 struct Light { vec4 position; vec4 color; };         // position.w = size
 
 layout(std430, binding = 0) readonly buffer Looks { Look looks[]; };
@@ -25,6 +25,7 @@ uniform ivec3 uHighlight;
 uniform ivec3 uOrigin; // world position of the grid's corner. All positions in here count from that corner.
 
 const int Nothing = -1, FirstShapeLook = 256;
+const int SpotsPattern = 3, LadderPattern = 4; // see Pattern in Scene.h
 const float Far = 1e6;
 const float SkyLight = 1.6;     // brighter than the visible sky, so shade is not too dark
 const float BounceReach = 24.0; // light bouncing off anything further away is ignored
@@ -104,6 +105,7 @@ void traceShapes(vec3 from, vec3 dir, bool onlyOpaque, bool fromCamera, inout Hi
     for (int o = 0; o < uObjectCount; ++o)
     {
         Object object = objects[o];
+        if (onlyOpaque && object.info.w != 0) continue; // light passes through what glows
         vec3 away = from - object.bounds.xyz;
         float b = dot(away, dir), c = dot(away, away) - object.bounds.w * object.bounds.w;
         if ((fromCamera && object.info.z != 0) || (c > 0.0 && (b > 0.0 || b * b < c)))
@@ -111,7 +113,7 @@ void traceShapes(vec3 from, vec3 dir, bool onlyOpaque, bool fromCamera, inout Hi
         for (int i = object.info.x; i < object.info.y; ++i)
         {
             Shape shape = shapes[i];
-            if (onlyOpaque && looks[shape.info.x].color.a > 0.0) continue; // light passes through what glows
+            if (onlyOpaque && looks[shape.info.x].color.a > 0.0) continue;
             mat3 turn = mat3(shape.center.w, 0, shape.halfSize.w, 0, 1, 0, -shape.halfSize.w, 0, shape.center.w);
             vec3 p = (from - shape.center.xyz) * turn / shape.halfSize.xyz;
             vec3 d = dir * turn / shape.halfSize.xyz + 1e-7;
@@ -193,10 +195,11 @@ vec3 surfaceColor(Hit hit, vec3 p, float dist)
     float detail = clamp(1.3 - dist / 70.0, 0.0, 1.0); // fine texture only flickers far away
 
     float fringe = 0.72 + 0.2 * hash(vec3(pixel.x, face.xz));
-    vec3 color = top || (side && fract(p.y) > fringe) ? look.top.rgb : look.color.rgb;
-
     int pattern = int(look.traits.w);
-    if (pattern != 0)
+    bool topColor = pattern == SpotsPattern ? hash(vec3(floor(uv * 5.0), dot(face, vec3(5, 13, 29)))) > 0.72 : top || (side && fract(p.y) > fringe);
+    vec3 color = topColor ? look.top.rgb : look.color.rgb;
+
+    if (pattern == 1 || pattern == 2)
     {
         float row = floor(uv.y * 4.0);
         float along = pattern == 1 ? uv.x * 2.0 + 0.5 * mod(row, 2.0) : uv.x * 0.5 + hash(vec3(row, 3, 9)) * 4.0;
@@ -296,6 +299,16 @@ float falling(vec3 from, vec3 dir, float dist)
     return covered;
 }
 
+// Blocks with holes: is there wood at this place on a side of a ladder?
+bool onLadder(int look, vec3 p, vec3 normal)
+{
+    if (look < 0 || int(looks[look].traits.w) != LadderPattern)
+        return false;
+    vec2 uv = fract(normal.y != 0.0 ? p.xz : normal.x != 0.0 ? p.zy : p.xy);
+    vec2 edge = min(uv, 1.0 - uv);
+    return edge.x < 0.1 || (normal.y != 0.0 ? edge.y < 0.1 : abs(fract(uv.y * 3.0) - 0.5) < 0.2);
+}
+
 float fresnel(float base, vec3 dir, vec3 normal)
 {
     return base + (1.0 - base) * pow(1.0 - clamp(-dot(dir, normal), 0.0, 1.0), 5.0);
@@ -332,7 +345,9 @@ void main()
         }
         dist += hit.t;
         p = from + dir * hit.t;
-        bool seeThrough = hit.look == 0 || looks[hit.look].traits.x > 0.0;
+        if (hit.look == 0 && onLadder(medium, p, hit.normal)) // the far side of a ladder, seen from inside
+            hit.look = medium;
+        bool seeThrough = (hit.look == 0 || looks[hit.look].traits.x > 0.0) && !onLadder(hit.look, p, hit.normal);
         if (!seeThrough)
             break;
         if (looks[hit.look].traits.y > 0.0) // water: fog has to end up in front of it
@@ -341,7 +356,7 @@ void main()
             sharp += passes * fog * skyGlow(dir);
             passes *= 1.0 - fog;
         }
-        if (hit.look != 0)
+        if (hit.look != 0 && int(looks[hit.look].traits.w) != LadderPattern) // the holes of a ladder are only air
         {
             vec3 normal = hit.normal;
             if (murk == 0.0 && looks[hit.look].traits.y > 0.0 && normal.y > 0.5) // ripples

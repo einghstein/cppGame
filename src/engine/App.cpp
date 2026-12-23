@@ -108,17 +108,23 @@ void readInput(sf::RenderWindow& window, Renderer& renderer, Speaker& speaker, I
 
 void drawHud(sf::RenderWindow& window, const sf::Font& font, const Scene& scene)
 {
+    sf::VertexArray boxes(sf::PrimitiveType::Triangles); // collected and drawn together, which is much faster
+    const auto drawBoxes = [&]
+    {
+        window.draw(boxes);
+        boxes.clear();
+    };
     for (const HudItem& item : scene.hud)
     {
         const sf::Color color(item.color.r, item.color.g, item.color.b, item.color.a);
         if (item.text.empty())
         {
-            sf::RectangleShape shape({item.w, item.h});
-            shape.setPosition({item.x, item.y});
-            shape.setFillColor(color);
-            window.draw(shape);
+            const sf::Vector2f a(item.x, item.y), b(item.x + item.w, item.y), c(item.x, item.y + item.h), d(item.x + item.w, item.y + item.h);
+            for (const sf::Vector2f corner : {a, b, c, b, c, d})
+                boxes.append({corner, color});
             continue;
         }
+        drawBoxes();
         sf::Text text(font, item.text, unsigned(item.textSize));
         text.setPosition({item.x, item.y});
         text.setFillColor(color);
@@ -126,6 +132,7 @@ void drawHud(sf::RenderWindow& window, const sf::Font& font, const Scene& scene)
         text.setOutlineThickness(1);
         window.draw(text);
     }
+    drawBoxes();
 }
 }
 
