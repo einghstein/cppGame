@@ -5,8 +5,8 @@
 #include <vector>
 
 // Scene is the ONLY thing the game and the engine share. Every frame the game describes what
-// exists (blocks, shapes, lights, sky, HUD) and the engine raytraces it. Game code never needs
-// to know how anything is drawn.
+// exists (blocks, shapes, lights, sky, sounds, HUD) and the engine raytraces and plays it. Game code
+// never needs to know how.
 
 enum class Pattern { Plain, Bricks, Planks };
 
@@ -17,7 +17,7 @@ struct Material
     Vec3 topColor{-1, -1, -1};       // different colour on upward faces (grass); negative = same as color
     float glow = 0;                  // > 0 shines
     float mirror = 0;                // 0..1 how reflective
-    float clear = 0;                 // > 0 you can see through it (blocks only)
+    float clear = 0;                 // > 0 you can see through it, 1 = almost without colour (blocks only)
     float murk = 0;                  // how quickly things fade inside it (water)
     float grain = 0.12f;             // strength of the pixel texture
     Pattern pattern = Pattern::Plain;
@@ -60,6 +60,15 @@ struct Light
     float size;           // bigger = softer shadows
 };
 
+// How something sounds: a short note or rustle that fades out.
+struct Tone
+{
+    float seconds = 0.1f;
+    float from = 440, to = from; // pitch at the beginning and at the end, in Hz
+    float noise = 0;             // 0 = a clear note, 1 = rustling
+    float volume = 0.5f;         // 0..1
+};
+
 struct Sky
 {
     Vec3 sunDirection{0.4f, 0.8f, 0.3f}, sunColor{3, 2.8f, 2.4f};
@@ -84,6 +93,7 @@ public:
     // Set once
     Voxels* voxels = nullptr;
     std::vector<Material> blockLooks;
+    std::vector<Tone> tones;
 
     // Set every frame
     Camera camera;
@@ -100,6 +110,10 @@ public:
     void ball(Vec3 center, Vec3 size, float yaw, const Material& look) { shapes.push_back({center, size * 0.5f, yaw, look, true}); }
     void light(Vec3 position, Vec3 color, float size = 0.3f) { lights.push_back({position, color, size}); }
 
+    // What can be heard from now on: a sound from `tones`, where it is, and how loud (0..1)
+    struct Noise { int tone; Vec3 position; float volume; };
+    std::vector<Noise> sounds;
+
     // HUD, in pixels from the top left
     void rect(float x, float y, float w, float h, Color color) { hud.push_back({x, y, w, h, color, {}, 0}); }
     void text(float x, float y, float size, std::string text, Color color = {}) { hud.push_back({x, y, 0, 0, color, std::move(text), size}); }
@@ -109,6 +123,7 @@ public:
         objects.clear();
         shapes.clear();
         lights.clear();
+        sounds.clear();
         hud.clear();
         highlight = {-1, -1, -1};
     }

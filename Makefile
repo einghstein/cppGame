@@ -1,7 +1,7 @@
 # Any .cpp file placed in src/engine/, src/game/ or src/content/ is picked up automatically.
 CXX      := g++
 CXXFLAGS := -std=c++20 -O2 -Wall -Wextra -Wno-missing-field-initializers -MMD -MP -Isrc -I/usr/local/include
-LIBS     := -lsfml-graphics-s -lsfml-window-s -lsfml-system-s -lfreetype -lz -lbz2 -lpng16 \
+LIBS     := -lsfml-audio-s -lFLAC -lvorbisenc -lvorbisfile -lvorbis -logg -lsfml-graphics-s -lsfml-window-s -lsfml-system-s -lfreetype -lz -lbz2 -lpng16 \
             -lGL -lX11 -lXrandr -lXcursor -lXfixes -lXi -ludev \
             -l:libxkbcommon.so.0 -l:libxkbcommon-x11.so.0 -pthread
 

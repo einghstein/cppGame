@@ -1,6 +1,6 @@
 # cppGame
 
-A first-person block world with raytraced light. You walk through endless generated land, dig, build and meet slimes. This guide explains where everything is and how to add more.
+A first-person block world with raytraced light. You walk through endless generated land, dig, build, make things out of what you find, and look out for shades at night. This guide explains where everything is and how to add more.
 
 ## Playing
 
@@ -17,11 +17,11 @@ Press **Esc** in the game to pause and see all controls. `run.sh` is not in git;
 
 The code has three parts, and most of the time you only need the first one:
 
-- **`src/content/`** is what exists: blocks, items, creatures, landscapes, buildings, controls. Mostly tables you add lines to.
-- **`src/game/`** is the rules: how walking, digging, the world and saving work.
-- **`src/engine/`** is the window, the input and the raytracer. You rarely need to touch it.
+- **`src/content/`** is what exists: blocks, items, recipes, creatures, sounds, landscapes, buildings, controls. Mostly tables you add lines to.
+- **`src/game/`** is the rules: how walking, digging, making things, health, the world and saving work.
+- **`src/engine/`** is the window, the input, the raytracer and the speaker. You rarely need to touch it.
 
-The engine calls `Game::tick` 120 times a second, which moves everything a little. For each picture it calls `Game::draw`, where the game fills in a `Scene`: these blocks, these shapes, these lights. The engine then draws it. The game never needs to know how.
+The engine calls `Game::tick` 120 times a second, which moves everything a little. For each picture it calls `Game::draw`, where the game fills in a `Scene`: these blocks, shapes, lights and sounds. The engine then draws and plays it. The game never needs to know how.
 
 ## What each file does
 
@@ -31,15 +31,20 @@ A name without an ending means a pair: the `.h` says what it offers, the `.cpp` 
 
 | File | What it does |
 |---|---|
-| `Blocks` | Every block: its name, look, what it drops, and what pressing E on it does |
+| `Blocks` | Every block: its name, look, sound, what it drops, and what pressing E on it does |
 | `Items` | Things you can carry that are not blocks, and what a new player starts with |
-| `Creatures` | Which creatures appear by themselves, how many, and on what ground |
-| `Slime` | The hopping slime. Copy it to make a new creature |
+| `Recipes` | What can be made out of what, in the list you open with C |
+| `Creatures` | Which creatures appear by themselves, how many, on what ground, and if only at night |
+| `Slime` | The hopping slime. Copy it for a creature that walks or hops |
+| `Shade` | The dark ghost that comes at night, hurts you and avoids lamps. Copy it for one that flies or is dangerous |
 | `SlimeBall` | The glowing ball you throw. Copy it for anything else you want to throw |
+| `Crumbs` | The bits that fly when a block breaks |
+| `Sounds` | Every sound, described in numbers. There are no sound files |
 | `Biomes` | Kinds of landscape: climate, ground, height of the hills, what grows there |
 | `Plants` | Functions that grow a tree or a cactus |
 | `Blueprints` | Buildings, drawn floor by floor with letters |
 | `Controls.h` | Every key and mouse button, with the text for the pause screen |
+| `Table.h` | A check that no block, item or sound was forgotten in its table |
 
 ### `src/game/`: the rules
 
@@ -52,10 +57,12 @@ A name without an ending means a pair: the `.h` says what it offers, the `.cpp` 
 | `Noise` | Repeatable randomness: the same place always gives the same number |
 | `Random.h` | Ordinary randomness, for things that happen while playing |
 | `Entity` | The base of everything that is not a block: gravity, water, collisions, being hit |
-| `Player` | Looking, walking, jumping, breaking, placing, and your own body in mirrors |
+| `Player` | Looking, walking, jumping, breaking, placing, health, and your own hand and body |
 | `Inventory` | The ten slots |
+| `Crafting` | The list of recipes: choosing one and making it |
+| `Repeat.h` | Lets a held button act again and again |
 | `DayNight` | Time of day, sun and moon, sky colours |
-| `Hud` | Everything drawn on top: slots, crosshair, messages, details, pause screen |
+| `Hud` | Everything drawn on top: slots, health, recipes, crosshair, messages, details, pause screen |
 | `SaveGame` | Writes a world to a file and reads it back |
 
 ### `src/engine/`: window and picture
@@ -67,6 +74,7 @@ A name without an ending means a pair: the `.h` says what it offers, the `.cpp` 
 | `Scene.h` | The only thing game and engine share: the list of what should be drawn |
 | `Math.h` | Vectors, block positions and small helpers |
 | `Renderer` | Sends the scene to the graphics card and picks a resolution that stays fast |
+| `Speaker` | Calculates the sounds and plays them from where they happen |
 | `Fullscreen` | Switches fullscreen on and off |
 | `FontLoader` | Finds a font for the text |
 | `Paths.h` | Finds the project folder, wherever the game is started from |
@@ -90,7 +98,9 @@ A name without an ending means a pair: the `.h` says what it offers, the `.cpp` 
 |---|---|
 | A block | Add its name in `Blocks.h` and a line in the table in `Blocks.cpp` |
 | An item | The same in `Items.h` and `Items.cpp`. `onUse` is what a right click does |
-| A creature | Copy `Slime`, then add a line in `Creatures.cpp`. For one that flies, set `gravity = 0` |
+| A recipe | Add a line in `Recipes.cpp` |
+| A sound | Add its name in `Sounds.h` and a line in `Sounds.cpp`, then play it with `game.sound(Sound::Yours, place)` |
+| A creature | Copy `Slime` or `Shade`, then add a line in `Creatures.cpp` |
 | A landscape | Add an entry in `Biomes.cpp`; a new plant goes in `Plants` |
 | A building | Draw it in `Blueprints.cpp`, name it in `Blueprints.h`, add it to the list at the bottom of the `.cpp` |
 | A control | Add it to `Controls.h`, in both places there. Ask for it with `game.input.pressed(Controls::Yours)` |

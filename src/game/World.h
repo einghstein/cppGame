@@ -10,6 +10,7 @@ struct Box
     {
         return min.x < c.x + 1 && max.x > c.x && min.y < c.y + 1 && max.y > c.y && min.z < c.z + 1 && max.z > c.z;
     }
+    Vec3 center() const { return (min + max) * 0.5f; }
     float hitBy(Vec3 from, Vec3 direction) const; // how far a ray flies before it enters; INFINITY if it misses
 };
 
@@ -35,6 +36,9 @@ public:
 
     struct Target { Cell cell, normal; float distance; }; // normal points out of the face that was hit
     std::optional<Target> raycast(Vec3 from, Vec3 direction, float reach) const;
+
+    // The middle of the nearest lamp within this distance whose light gets there.
+    std::optional<Vec3> lampNear(Vec3 place, float radius) const;
 
     void follow(Vec3 place);     // every tick: keeps the loaded land centred here, a chunk at a time
     void loadAround(Vec3 place); // all at once, for starting and teleporting

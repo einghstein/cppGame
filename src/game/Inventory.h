@@ -10,7 +10,9 @@ public:
 
     bool add(Item item, int count = 1); // false if there is no room
     Item selectedItem() const { return slots[selected].count > 0 ? slots[selected].item : Item(); }
-    void useSelected(); // removes one from the selected slot
+    int count(Item item) const;
+    void take(Item item, int count); // from any slots; stops when there are no more
+    void useSelected();              // removes one from the selected slot
     void put(int slot, Stack stack) { slots.at(std::size_t(slot)) = stack; }
     void select(int slot) { selected = (slot % SlotCount + SlotCount) % SlotCount; }
 

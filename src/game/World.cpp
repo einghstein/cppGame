@@ -251,6 +251,24 @@ std::optional<World::Target> World::raycast(Vec3 from, Vec3 direction, float rea
     return std::nullopt;
 }
 
+std::optional<Vec3> World::lampNear(Vec3 place, float radius) const
+{
+    std::optional<Vec3> nearest;
+    for (const Cell lamp : lamps)
+    {
+        const Vec3 toLamp = lamp.center() - place;
+        const float distance = length(toLamp);
+        if (distance >= radius)
+            continue;
+        const auto hit = raycast(place, normalize(toLamp), radius);
+        if (!hit || !(hit->cell == lamp))
+            continue; // something is in between
+        nearest = lamp.center();
+        radius = distance;
+    }
+    return nearest;
+}
+
 void World::draw(Scene& scene, Vec3 viewer)
 {
     if (!scene.voxels)

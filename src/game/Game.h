@@ -1,4 +1,5 @@
 #pragma once
+#include "Crafting.h"
 #include "DayNight.h"
 #include "Hud.h"
 #include "Player.h"
@@ -25,6 +26,14 @@ public:
     // Puts something in the player's inventory. False, with a message, if there is no room.
     bool give(Item item, int count = 1);
 
+    // Lets the player hear something. The volume is 0..1 and fades with the distance.
+    void sound(Sound sound, Vec3 place, float volume = 1) { sounds.push_back({int(sound), place, volume}); }
+
+    // The nearest lamp whose light gets there, or shining creature or thing, within this distance.
+    std::optional<Vec3> lightNear(Vec3 place, float radius) const;
+
+    void faint(); // the player ran out of health
+
     // Creates anything derived from Entity:  game.spawn<Slime>(position);
     template <class T, class... Args>
     T& spawn(Args&&... args)
@@ -41,6 +50,7 @@ public:
     std::vector<std::unique_ptr<Entity>> entities; // everything alive, including the player
     Vec3 startPosition;
     Player& player;
+    Crafting crafting;
     Hud hud;
 
 private:
@@ -49,6 +59,7 @@ private:
     bool finishSaving();
     void populate(float minDistance); // keeps creatures around, wherever the player goes
 
+    std::vector<Scene::Noise> sounds; // since the last picture
     float time = 0;
     std::filesystem::path saveFile;
     float sinceSave = 0;      // seconds

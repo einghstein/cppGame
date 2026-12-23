@@ -34,14 +34,19 @@ void Slime::update(Game& game, float dt)
     applyPhysics(game.world, dt);
 
     if (onGround && !wasOnGround)
+    {
         squash = -1;
+        game.sound(Sound::Squish, position, 0.25f);
+    }
     squash = approach(squash, onGround ? 0 : std::clamp(std::abs(velocity.y) / HopUp, 0.f, 1.f), 5 * dt);
 }
 
 void Slime::onHit(Game& game)
 {
-    if (game.give(Thing::SlimeBall, 3))
-        gone = true;
+    if (!game.give(Thing::SlimeBall, 3))
+        return;
+    gone = true;
+    game.sound(Sound::Squish, position);
 }
 
 // Would the next hop land on dry ground that isn't far below?

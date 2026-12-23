@@ -3,6 +3,8 @@
 #include "content/Controls.h"
 #include "game/Game.h"
 #include "content/Creatures.h"
+#include "content/Crumbs.h"
+#include "content/Shade.h"
 #include "content/Slime.h"
 #include "content/SlimeBall.h"
 #include <cstdio>
@@ -66,13 +68,7 @@ struct Arena : Game
     }
     void put(Cell cell, Block block) { world.set(middle + cell, block); }
     Block at(Cell cell) const { return world.get(middle + cell); }
-    int count(Item item) const
-    {
-        for (const Stack& stack : player.inventory.stacks())
-            if (stack.item == item)
-                return stack.count;
-        return 0;
-    }
+    int count(Item item) const { return player.inventory.count(item); }
     void placePlayer(Vec3 spot) { player.respawnAt(middle.corner() + spot); }
     Vec3 where() const { return player.position - middle.corner(); }
 };
@@ -198,6 +194,206 @@ void digging()
     check(g.count(Block::Stone) == 39, "tapping the throw away key throws away one");
     play(g, 3, {Controls::Discard});
     check(g.count(Block::Stone) == 0, "holding it empties the slot");
+}
+
+void bits()
+{
+    Arena g;
+    g.put({0, 1, -4}, Block::Stone);
+    g.put({0, 1, -5}, Block::Stone);
+    play(g, 0.02f, {Controls::Break});
+    const auto bitsIn = [&] { return std::count_if(g.entities.begin(), g.entities.end(), [](const auto& e) { return dynamic_cast<Crumbs*>(e.get()); }); };
+    const auto seen = bitsIn();
+    play(g, 0.02f, {Controls::Place});
+    check(seen == 1 && g.at({0, 1, -4}) != Block::Air, "the bits of a broken block are not in the way of the next one");
+    play(g, 1);
+    check(bitsIn() == 0, "they are gone after a moment");
+}
+
+void crafting()
+{
+    Arena g;
+    g.put({0, 1, -4}, Block::Stone);
+    const auto select = [&](Item wanted)
+    {
+        for (std::size_t i = 0; i < recipes().size(); ++i)
+            if (recipes()[i].makes.item == wanted)
+            {
+                Input input;
+                input.wheel = g.crafting.selectedRecipe() - int(i);
+                return g.tick(input);
+            }
+    };
+    g.player.inventory = {};
+    g.player.inventory.put(3, {Block::Wood, 2});
+    play(g, 0.02f, {Controls::Craft});
+    select(Block::Planks);
+    play(g, 0.02f, {Controls::Break});
+    check(g.count(Block::Wood) == 1 && g.count(Block::Planks) == 4, "wood becomes planks");
+    check(g.at({0, 1, -4}) == Block::Stone && g.player.inventory.selectedSlot() == 0, "meanwhile the mouse does nothing else");
+    play(g, 3, {Controls::Break});
+    check(g.count(Block::Wood) == 0 && g.count(Block::Planks) == 8, "holding the button makes more, until something runs out");
+
+    for (int slot = 0; slot < Inventory::SlotCount; ++slot)
+        g.player.inventory.put(slot, {slot ? Block::Bricks : Block::Wood, 5});
+    play(g, 0.02f, {Controls::Break});
+    check(g.count(Block::Wood) == 5 && g.count(Block::Planks) == 0, "without room nothing is lost");
+    g.player.inventory.put(0, {Block::Wood, 1});
+    play(g, 0.02f, {Controls::Break});
+    check(g.count(Block::Planks) == 4, "a slot that becomes free counts as room");
+
+    play(g, 0.02f, {Controls::Craft});
+    play(g, 0.02f, {Controls::Break});
+    check(g.at({0, 1, -4}) == Block::Air, "after closing the list the hands work again");
+}
+
+void health()
+{
+    Arena g;
+    const auto fallFrom = [&](float height)
+    {
+        g.player.health = Player::MaxHealth;
+        g.player.sinceHurt = 100;
+        g.placePlayer({0.5f, height, 0.5f});
+        play(g, 2);
+        return Player::MaxHealth - g.player.health;
+    };
+    check(fallFrom(3.9f) == 0, "falling less than four blocks is harmless");
+    const float eight = fallFrom(8), twelve = fallFrom(12);
+    check(eight > 1 && twelve > eight + 1 && twelve < Player::MaxHealth, "deeper falls hurt more");
+    play(g, 25);
+    check(g.player.health == Player::MaxHealth, "health comes back after a while");
+
+    g.put({0, 0, 0}, Block::Jelly);
+    g.placePlayer({0.5f, 14, 0.5f});
+    float highest = 0;
+    play(g, 1.2f);
+    for (int i = 0; i < 100; ++i, play(g, 0.01f))
+        highest = std::max(highest, g.where().y);
+    check(highest > 4 && g.player.health == Player::MaxHealth, "jelly throws you back up unharmed");
+    for (int x = -2; x <= 2; ++x)
+        for (int z = -2; z <= 2; ++z)
+            for (int y = 0; y < 3; ++y)
+                g.put({x, y, z}, Block::Water);
+    check(fallFrom(14) == 0, "so does falling into water, without the jumping");
+
+    g.placePlayer({10, 0, 10});
+    g.player.inventory.put(2, {Block::Mirror, 3});
+    g.dayNight.setHour(23);
+    g.player.sinceHurt = 100;
+    g.player.hurt(g, 100);
+    play(g, 0.5f);
+    check(length(g.player.position - g.startPosition) < 0.1f && g.player.health == Player::MaxHealth && g.count(Block::Mirror) >= 3, "running out of health brings you back to the start, with everything you had");
+    check(std::abs(g.dayNight.hour() - 7) < 0.1f, "and it is morning");
+}
+
+void shades()
+{
+    struct Night : Arena
+    {
+        Shade& shade;
+        float nearest = 1000; // that it ever came
+        Night() : shade((dayNight.setHour(0), spawn<Shade>(middle.corner() + Vec3{0.5f, 0, -12}))) {}
+        bool there() const // a new creature may get the same address, but not be a Shade that didn't appear by itself
+        {
+            return std::any_of(entities.begin(), entities.end(), [&](const auto& e) { return e.get() == &shade && dynamic_cast<Shade*>(e.get()) && !e->kind; });
+        }
+        void wait(float seconds)
+        {
+            for (float t = 0; t < seconds; t += 0.05f)
+            {
+                play(*this, 0.05f);
+                player.velocity = {};
+                nearest = std::min(nearest, length(shade.position - player.position));
+            }
+        }
+    };
+    {
+        Night g;
+        g.wait(8);
+        check(g.player.health < Player::MaxHealth && g.player.health > 2, "a shade comes and hurts the player");
+    }
+    {
+        Night g;
+        g.put({0, 0, -2}, Block::Lamp);
+        g.wait(15);
+        check(g.player.health == Player::MaxHealth && g.nearest > 3 && g.nearest < 11, "it stays away from a lamp");
+        g.put({0, 0, -2}, Block::LampOff);
+        g.wait(8);
+        check(g.player.health < Player::MaxHealth, "until that is switched off");
+    }
+    {
+        Night g;
+        for (int x = -1; x <= 1; ++x)
+            for (int z = -1; z <= 1; ++z)
+                for (int y = 0; y < 3; ++y)
+                    if (x || z || y == 2)
+                        g.put({x, y, z}, Block::Glass);
+        g.wait(15);
+        check(g.player.health == Player::MaxHealth && g.nearest < 4, "it can't get into a closed room");
+    }
+    {
+        Night g;
+        const int crystals = g.count(Block::Crystal);
+        int hits = 0;
+        for (int i = 0; i < 400 && g.there(); ++i)
+        {
+            const Vec3 aim = g.shade.bounds().center() - g.player.eyePosition();
+            g.player.yaw = std::atan2(aim.x, -aim.z);
+            g.player.pitch = std::asin(aim.y / length(aim));
+            const bool hit = length(aim) < 4 && i % 10 == 0;
+            hits += hit;
+            hit ? play(g, 0.05f, {Controls::Break}) : play(g, 0.05f);
+        }
+        check(!g.there() && hits >= 3 && g.count(Block::Crystal) == crystals + 1, "hitting it a few times turns it into a crystal");
+    }
+    {
+        int came = 0; // the ones that appear by themselves far away
+        for (unsigned seed = 1; seed <= 4; ++seed)
+        {
+            Game g(seed);
+            g.dayNight.setHour(20);
+            bool touched = false;
+            for (int i = 0; i < 90 && !touched; ++i)
+            {
+                play(g, 1);
+                touched = g.player.health < Player::MaxHealth;
+            }
+            came += touched;
+        }
+        check(came >= 3, "whoever stands outside at night soon meets one");
+    }
+    {
+        Night g;
+        g.dayNight.setHour(9);
+        play(g, 3);
+        check(!g.there(), "daylight makes it disappear");
+    }
+}
+
+void sounds()
+{
+    Arena g;
+    const auto heard = [&](Sound sound)
+    {
+        Scene scene;
+        g.draw(scene, 0);
+        return std::count_if(scene.sounds.begin(), scene.sounds.end(), [&](const Scene::Noise& noise) { return noise.tone == int(sound); });
+    };
+    g.put({0, 1, -4}, Block::Glass);
+    play(g, 0.02f, {Controls::Break});
+    check(heard(Sound::Glass) == 1 && heard(Sound::Glass) == 0, "breaking glass is heard once");
+    play(g, 3, {Controls::Forward});
+    const auto steps = heard(Sound::Stone);
+    check(steps >= 7 && steps <= 9, "walking makes footsteps");
+    play(g, 2);
+    check(heard(Sound::Stone) == 0, "standing still is silent");
+    for (int i = 0; i < int(Sound::Count); ++i)
+    {
+        const Tone& tone = toneOf(Sound(i));
+        expect(tone.seconds > 0 && tone.seconds < 5 && tone.from >= 20 && tone.to >= 20 && tone.from < 15000 && tone.to < 15000 && tone.noise >= 0 && tone.noise <= 1 && tone.volume > 0 && tone.volume <= 1,
+               "sound number " + std::to_string(i) + " can be heard");
+    }
 }
 
 void slimes()
@@ -346,11 +542,41 @@ void buildingsAndPlants()
     check(true, std::to_string(Blueprints::scattered().size()) + " buildings and the plants of " + std::to_string(biomes().size()) + " biomes looked at");
 }
 
+void everyRecipe()
+{
+    std::set<std::string> known;
+    for (const Recipe& recipe : recipes())
+    {
+        Arena g;
+        g.player.inventory = {};
+        std::string name = typeOf(recipe.makes.item).name;
+        bool counts = recipe.makes.item && recipe.makes.count > 0 && !recipe.needs.empty();
+        for (const Stack& need : recipe.needs)
+        {
+            name += std::string(", ") + typeOf(need.item).name;
+            counts &= need.item && need.count > 0 && need.item != recipe.makes.item;
+            g.player.inventory.add(need.item, need.count);
+        }
+        expect(counts && known.insert(name).second, "the recipe " + name + " makes sense and is there once");
+        play(g, 0.02f, {Controls::Craft});
+        Input input;
+        input.wheel = -int(&recipe - recipes().data());
+        input.justPressed[Button(Controls::Break).id] = true;
+        g.tick(input);
+        bool usedUp = true;
+        for (const Stack& need : recipe.needs)
+            usedUp &= g.count(need.item) == 0;
+        expect(usedUp && g.count(recipe.makes.item) == recipe.makes.count, "the recipe " + name + " works");
+    }
+    check(true, std::to_string(recipes().size()) + " recipes tried out");
+}
+
 void everyCreature()
 {
     for (const CreatureKind& kind : creatures())
     {
         Game g(21);
+        g.dayNight.setHour(kind.onlyInDark ? 0 : 12);
         bool stuck = false;
         for (int i = 0; i < 600; ++i) // one minute, with some of them close by
         {
@@ -366,10 +592,12 @@ void everyCreature()
         }
         check(!stuck, std::string(kind.name) + " never ends up inside a block");
     }
-    Game g(21);
-    play(g, 60);
     for (const CreatureKind& kind : creatures())
     {
+        Game g(21);
+        g.dayNight.setHour(kind.onlyInDark ? 0 : 12);
+        for (int i = 0; i < 60; ++i, play(g, 1))
+            g.player.health = Player::MaxHealth; // whoever faints wakes up in the morning
         const auto alive = std::count_if(g.entities.begin(), g.entities.end(), [&](const auto& e) { return e->kind == &kind; });
         check(alive > 0 && alive <= kind.howMany, std::string(kind.name) + " appears around the player");
     }
@@ -377,7 +605,7 @@ void everyCreature()
 
 void controls()
 {
-    std::set<int> used{int(Key::Escape), int(Key::F5), int(Key::F6), int(Key::F7), int(Key::F11)};
+    std::set<int> used{int(Key::Escape), int(Key::F5), int(Key::F6), int(Key::F7), int(Key::F8), int(Key::F11)};
     for (int slot = 0; slot < Inventory::SlotCount; ++slot)
         used.insert(Controls::hotbarSlot(slot).id);
     for (const Control& control : Controls::all)
@@ -403,6 +631,17 @@ void screen()
     check(shows("Paused", true) && shows("throw away", true), "the pause screen shows them again");
     play(g, 0.02f, {Controls::DebugInfo});
     check(shows("fps", false), "F3 shows details");
+    const auto shapes = [&]
+    {
+        Scene scene;
+        g.draw(scene, 0);
+        return scene.shapes.size();
+    };
+    const auto holding = shapes();
+    g.player.inventory.select(9);
+    check(shapes() == holding - 1, "what you hold is in your hand");
+    play(g, 0.02f, {Controls::Craft});
+    check(shows("Make things", false) && shows("4 Planks", false) && !shows("Make things", true), "C shows what can be made");
 }
 
 void sameSeedSameWorld()
@@ -486,6 +725,7 @@ void longWalk()
             play(g, 0.2f, {Controls::Forward, Controls::Jump}, turn);
         swam |= g.player.inWater;
         const Cell feet = cellAt(g.player.position);
+        g.player.health = Player::MaxHealth; // fainting would bring the player back to the start
         visited.insert(g.world.generator.groundAt(feet.x, feet.z).biome->name);
         for (const auto& e : g.entities)
             stuck |= g.world.overlapsSolid(e->bounds());
@@ -568,6 +808,7 @@ void savingAndLoading()
         g.player.inventory.put(7, {Thing::SlimeBall, 3});
         g.player.inventory.put(8, {Block::Crystal, 7});
         g.player.inventory.select(8);
+        g.player.health = 6.5f;
         g.dayNight.setHour(21.5f);
         check(g.save(), "a game can be saved");
     }
@@ -575,7 +816,7 @@ void savingAndLoading()
     {
         Game g(5, file);
         const Player& p = g.player;
-        check(length(p.position - far) < 0.001f && p.yaw == 1.25f && p.pitch == -0.5f && p.torchOn, "the player is back in the same spot, looking the same way");
+        check(length(p.position - far) < 0.001f && p.yaw == 1.25f && p.pitch == -0.5f && p.torchOn && p.health == 6.5f, "the player is back in the same spot, looking the same way");
         check(p.inventory.selectedItem() == Block::Crystal && p.inventory.stacks()[8].count == 7 && p.inventory.stacks()[7].item == Thing::SlimeBall && p.inventory.stacks()[0].count == 64, "the inventory is back");
         check(std::abs(g.dayNight.hour() - 21.5f) < 0.001f, "the time of day is back");
         check(g.world.get(nearFar) == Block::Mirror, "blocks placed nearby are back");
@@ -674,8 +915,9 @@ int main(int argc, char* argv[])
     const struct { const char* name; void (*run)(); } tests[] = {
         {"longWalk", longWalk}, {"farAway", farAway}, {"startingPlaces", startingPlaces}, {"savingAndLoading", savingAndLoading}, // the slow ones first
         {"walking", walking}, {"jumping", jumping}, {"walls", walls}, {"steps", steps}, {"falling", falling},
-        {"building", building}, {"digging", digging}, {"slimes", slimes}, {"slimeBalls", slimeBalls},
-        {"blocksAndThings", blocksAndThings}, {"buildingsAndPlants", buildingsAndPlants}, {"everyCreature", everyCreature},
+        {"building", building}, {"digging", digging}, {"bits", bits}, {"crafting", crafting},
+        {"health", health}, {"shades", shades}, {"sounds", sounds}, {"slimes", slimes}, {"slimeBalls", slimeBalls},
+        {"blocksAndThings", blocksAndThings}, {"buildingsAndPlants", buildingsAndPlants}, {"everyRecipe", everyRecipe}, {"everyCreature", everyCreature},
         {"controls", controls}, {"screen", screen},
         {"sameSeedSameWorld", sameSeedSameWorld}, {"everyBiomeAppears", everyBiomeAppears}, {"editsAreRemembered", editsAreRemembered},
         {"oldFiles", oldFiles}, {"strangeFiles", strangeFiles}, {"autosave", autosave},

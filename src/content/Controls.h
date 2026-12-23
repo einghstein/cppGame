@@ -3,7 +3,7 @@
 
 // Every control in the game. To add one: add it here and to the list below, then ask
 // `game.input.down(Controls::Yours)` or `.pressed(...)` wherever something should happen.
-// (Taken by the engine: Escape, F5 = reload shaders, F6, F7 and F11.)
+// (Taken by the engine: Escape, F5 = reload shaders, F6, F7, F8 and F11.)
 struct Control
 {
     Button button;
@@ -25,13 +25,14 @@ inline constexpr Control Place{Mouse::Right, "Right click", "place a block, use 
 inline constexpr Control Use{Key::E, "E", "switch a lamp on or off"};
 inline constexpr Control Discard{Key::Q, "Q", "throw away what you hold, hold for more"};
 
+inline constexpr Control Craft{Key::C, "C", "make things"};
 inline constexpr Control Torch{Key::F, "F", "torch"};
 inline constexpr Control Respawn{Key::R, "R", "back to the start"};
 inline constexpr Control SkipTime{Key::T, "T", "hold to skip time"};
 inline constexpr Control DebugInfo{Key::F3, "F3", "show details"};
 
 inline constexpr Control all[] = {
-    Forward, Left, Back, Right, Jump, Sprint, Break, Place, Use, Discard, Torch, Respawn, SkipTime, DebugInfo,
+    Forward, Left, Back, Right, Jump, Sprint, Break, Place, Use, Discard, Craft, Torch, Respawn, SkipTime, DebugInfo,
 };
 
 inline Button hotbarSlot(int slot) { return Key(int(Key::Num1) + slot); } // keys 1..9, 0

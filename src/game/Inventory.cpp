@@ -12,6 +12,25 @@ bool Inventory::add(Item item, int count)
     return false;
 }
 
+int Inventory::count(Item item) const
+{
+    int total = 0;
+    for (const Stack& stack : slots)
+        total += stack.item == item ? stack.count : 0;
+    return total;
+}
+
+void Inventory::take(Item item, int count)
+{
+    for (Stack& stack : slots)
+        if (stack.item == item)
+        {
+            const int taken = std::min(stack.count, count);
+            stack.count -= taken;
+            count -= taken;
+        }
+}
+
 void Inventory::useSelected()
 {
     if (slots[selected].count > 0)

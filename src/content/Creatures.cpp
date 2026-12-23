@@ -1,4 +1,5 @@
 #include "Creatures.h"
+#include "Shade.h"
 #include "Slime.h"
 
 namespace
@@ -11,6 +12,7 @@ std::unique_ptr<Entity> make(Vec3 place)
 
 const CreatureKind table[] = {
     {.name = "Slime", .make = make<Slime>, .howMany = 14, .ground = {Block::Grass, Block::Snow, Block::Sand}},
+    {.name = "Shade", .make = make<Shade>, .howMany = 2, .ground = {Block::Grass, Block::Snow, Block::Sand, Block::Stone}, .onlyInDark = true},
 };
 }
 

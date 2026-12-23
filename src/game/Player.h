@@ -1,11 +1,14 @@
 #pragma once
 #include "Entity.h"
 #include "Inventory.h"
+#include "Repeat.h"
 #include "engine/Input.h"
 
 class Player : public Entity
 {
 public:
+    static constexpr float MaxHealth = 10;
+
     explicit Player(Vec3 position);
 
     void update(Game& game, float dt) override;
@@ -14,24 +17,29 @@ public:
     Vec3 lookDirection() const { return directionFrom(yaw, pitch); }
     Vec3 eyePosition() const { return eye(position); }
     void respawnAt(Vec3 place);
+    void hurt(Game& game, float amount, Vec3 push = {}); // the push is added to the velocity
     bool placeSelectedBlock(Game& game); // against the block being looked at; false if it doesn't fit there
 
     Inventory inventory;
     std::optional<World::Target> target; // the block being looked at
     float pitch = 0;
     bool torchOn = false;
+    float health = MaxHealth;
+    float sinceHurt = 100; // seconds
 
 private:
     void look(const Input& input);
     void move(const Input& input, float dt);
+    void feelGround(Game& game, float dt);
     void useHands(Game& game, float dt);
     void hit(Game& game);
     Vec3 eye(Vec3 feet) const;
+    void drawHand(Scene& scene, Vec3 eyes) const;
 
     float sinceGround = 0;  // seconds since we last stood on something
-    float handCooldown = 0; // seconds until holding a mouse button acts again
-    float discardCooldown = 0;
+    Repeat breaking{0.22f, 0.22f}, placing{0.22f, 0.22f}, discarding{0.4f, 0.03f};
     float walked = 0;       // metres walked, drives the legs and head bob
     float bob = 0;          // 0 standing .. 1 walking
+    float swing = 0;        // 1 when the hand starts to hit or place something, then back to 0
     float stepLag = 0;      // how far the view still has to rise after walking up a block
 };

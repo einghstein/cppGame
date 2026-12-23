@@ -8,6 +8,7 @@ uniform float uExposure;
 
 vec3 colorAt(vec2 uv)
 {
+    uv = clamp(uv * vec2(uSize), vec2(0.5), vec2(uSize) - 0.5) / vec2(textureSize(uAlbedo, 0)); // only a corner of the textures is used
     vec3 c = texture(uAlbedo, uv).rgb * texture(uLight, uv).rgb + texture(uSharp, uv).rgb;
     c *= uExposure;
     c = c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14); // filmic curve: bright areas roll off softly

@@ -6,6 +6,7 @@ constexpr float FallGravity = 26;
 constexpr float MaxFallSpeed = 50;
 constexpr float SinkGravity = 7;
 constexpr float WaterDrag = 3;
+constexpr float SoftLanding = 2; // slower than this nothing bounces
 constexpr float Gap = 0.001f; // tiny distance kept from walls so rounding never puts us inside one
 }
 
@@ -28,10 +29,17 @@ void Entity::applyPhysics(const World& world, float dt)
         velocity.y *= 1 - WaterDrag * dt;
     velocity.y = std::max(velocity.y, -MaxFallSpeed);
 
-    const bool canStep = onGround || inWater;
+    const bool wasOnGround = onGround, canStep = onGround || inWater;
     const bool hit = slide(world, 1, velocity.y * dt);
     onGround = hit && velocity.y <= 0;
-    if (hit)
+    landed = onGround && !wasOnGround ? -velocity.y : 0;
+    if (const float bounce = typeOf(world.get(cellAt(position - Vec3{0, 0.5f, 0}))).bounce; bounce > 0 && landed > SoftLanding)
+    {
+        velocity.y *= -bounce;
+        landed = 0;
+        onGround = false;
+    }
+    else if (hit)
         velocity.y = 0;
     walk(world, dt, canStep && velocity.y <= 0.5f);
 }

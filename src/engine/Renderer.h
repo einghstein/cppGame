@@ -17,7 +17,7 @@ private:
     using Id = unsigned int;
     using Input = std::pair<const char*, Id>;
 
-    void resize(int width, int height);
+    void makeTargets(int width, int height);
     void uploadBlocks(Voxels& voxels);
     void uploadScene(const Scene& scene);
     void keepFast();
@@ -33,7 +33,10 @@ private:
     Id albedo = 0, light = 0, sharp = 0;
     Id surface[2]{}, history[2]{}, smooth[2]{}; // this frame and the previous one
 
-    int width = 0, height = 0, frame = 0;
+    int targetWidth = 0, targetHeight = 0; // size of the textures drawn to, the same as the window
+    int width = 0, height = 0;             // the part of them that is traced
+    int previousWidth = 0, previousHeight = 0;
+    int frame = 0;
     float resolution = 1; // share of the window's pixels that are traced, per axis
     bool automaticResolution = true;
     Id timer = 0;

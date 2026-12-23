@@ -318,7 +318,7 @@ void main()
             vec3 bounced = reflect(dir, normal);
             bounced.y = hit.normal.y > 0.5 ? max(bounced.y, 0.002) : bounced.y;
             sharp += passes * shine * reflection(p + hit.normal * 1e-3, normalize(bounced));
-            passes *= (1.0 - shine) * (murk == 0.0 && looks[hit.look].traits.y == 0.0 ? mix(vec3(1), looks[hit.look].color.rgb, 0.3) : vec3(1));
+            passes *= (1.0 - shine) * (murk == 0.0 && looks[hit.look].traits.y == 0.0 ? mix(vec3(1), looks[hit.look].color.rgb, 1.0 - 0.7 * looks[hit.look].traits.x) : vec3(1));
         }
         medium = hit.look;
         from = p - hit.normal * 1e-3;

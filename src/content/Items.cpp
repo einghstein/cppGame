@@ -1,8 +1,8 @@
 #include "Items.h"
 #include "Blocks.h"
 #include "SlimeBall.h"
+#include "Table.h"
 #include "game/Game.h"
-#include <iterator>
 
 namespace
 {
@@ -20,18 +20,14 @@ bool throwIt(Game& game)
         return false;
     }
     thrown.velocity = player.velocity + direction * Speed;
+    game.sound(Sound::Throw, thrown.position);
     return true;
 }
 
 constexpr ItemType table[] = {
     {.id = Thing::SlimeBall, .name = "Slime ball", .color = SlimeBall::Color, .onUse = throwIt<SlimeBall>},
 };
-static_assert([] {
-    for (int id = 0; id < int(Thing::Count); ++id)
-        if (std::count_if(std::begin(table), std::end(table), [&](const ItemType& type) { return type.id == Thing(id); }) != 1)
-            return false;
-    return true;
-}(), "every Thing needs exactly one entry in this table");
+static_assert(describesEvery<Thing>(table), "every Thing needs exactly one entry in this table");
 
 const Stack beginning[] = {
     {Block::Planks, 64}, {Block::Bricks, 64}, {Block::Stone, 64}, {Block::Glass, 32}, {Block::Lamp, 16}, {Block::Mirror, 16},

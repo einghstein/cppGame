@@ -20,7 +20,7 @@ void main()
     vec3 seen = (p - uPrevEye) * uPrevView;
     if (seen.z <= 0.0)
         return;
-    vec2 before = (seen.xy / seen.z / uLens * 0.5 + 0.5) * vec2(uSize) - 0.5;
+    vec2 before = (seen.xy / seen.z / uLens * 0.5 + 0.5) * vec2(uPrevSize) - 0.5;
     vec2 part = fract(before);
 
     vec4 history = vec4(0);
@@ -28,10 +28,10 @@ void main()
     for (int i = 0; i < 4; ++i)
     {
         ivec2 corner = ivec2(i & 1, i >> 1), q = ivec2(floor(before)) + corner;
-        if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, uSize)))
+        if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, uPrevSize)))
             continue;
         vec4 old = texelFetch(uPrevSurface, q, 0);
-        vec3 oldPoint = uPrevEye + cameraRay(uPrevView, vec2(q) + 0.5) * old.w;
+        vec3 oldPoint = uPrevEye + cameraRay(uPrevView, vec2(q) + 0.5, uPrevSize) * old.w;
         bool sameSurface = old.w > 0.0 && dot(old.xyz, surface.xyz) > 0.9
                         && abs(dot(oldPoint - p, surface.xyz)) < 0.02 + 0.002 * surface.w;
         vec2 near = mix(1.0 - part, part, vec2(corner));

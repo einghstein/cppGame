@@ -11,15 +11,17 @@ constexpr float SlotSize = 52, SlotGap = 6;
 constexpr struct { const char *key, *does; } moreControls[] = {
     {"1 - 0, wheel", "choose what to hold"},
     {"F6, F7", "faster, sharper picture"},
+    {"F8", "sound on or off"},
     {"F11", "fullscreen on or off"},
     {"Esc", "pause"},
 };
 
 Color fading(float secondsLeft) { return {255, 255, 255, std::uint8_t(255 * std::clamp(secondsLeft, 0.f, 1.f))}; }
 
-std::uint8_t toScreen(float light)
+Color toScreen(Vec3 light)
 {
-    return std::uint8_t(std::pow(std::clamp(light, 0.f, 1.f), 1 / 2.2f) * 255);
+    const auto part = [](float value) { return std::uint8_t(std::pow(std::clamp(value, 0.f, 1.f), 1 / 2.2f) * 255); };
+    return {part(light.x), part(light.y), part(light.z), 255};
 }
 
 void drawCrosshair(Scene& scene)
@@ -45,13 +47,61 @@ void drawHotbar(Scene& scene, const Inventory& inventory)
         const Stack& stack = inventory.stacks()[std::size_t(i)];
         if (stack.count == 0)
             continue;
-        const Vec3 c = typeOf(stack.item).color;
         const float edge = stack.item.isBlock() ? 9 : 15; // things are drawn smaller than blocks
-        scene.rect(x + edge, top + edge, SlotSize - 2 * edge, SlotSize - 2 * edge, {toScreen(c.x), toScreen(c.y), toScreen(c.z), 255});
+        scene.rect(x + edge, top + edge, SlotSize - 2 * edge, SlotSize - 2 * edge, toScreen(typeOf(stack.item).color));
         scene.text(x + 5, top + SlotSize - 19, 14, std::to_string(stack.count));
     }
     if (const Item held = inventory.selectedItem())
         scene.text(left, top - 28, 17, typeOf(held).name);
+}
+
+// Little squares on the right above the slots, one for each point of health.
+void drawHealth(Scene& scene, const Player& player)
+{
+    constexpr float Size = 14, Gap = 4;
+    const float right = (scene.screenWidth + Inventory::SlotCount * (SlotSize + SlotGap) - SlotGap) / 2;
+    const float top = scene.screenHeight - SlotSize - 16 - Size - 10;
+    for (int i = 0; i < int(Player::MaxHealth); ++i)
+    {
+        const float x = right - (Player::MaxHealth - float(i)) * (Size + Gap) + Gap;
+        scene.rect(x, top, Size, Size, {20, 24, 30, 170});
+        if (const float full = std::clamp(player.health - float(i), 0.f, 1.f); full > 0)
+            scene.rect(x + 2, top + 2, (Size - 4) * full, Size - 4, {225, 60, 60, 255});
+    }
+    if (const float flash = 1 - player.sinceHurt / 0.5f; flash > 0)
+        scene.rect(0, 0, scene.screenWidth, scene.screenHeight, {200, 20, 10, std::uint8_t(70 * flash)});
+}
+
+std::string describe(const Stack& stack) { return std::to_string(stack.count) + ' ' + typeOf(stack.item).name; }
+
+// The list of things that can be made. Long lists scroll along with the selection.
+void drawCrafting(Scene& scene, const Game& game)
+{
+    constexpr float Row = 30, Width = 640, Needs = 230, NeedWidth = 190;
+    const int count = int(recipes().size()), fits = std::max(1, int((scene.screenHeight - 260) / Row)), shown = std::min(count, fits);
+    const int selected = game.crafting.selectedRecipe(), first = std::clamp(selected - shown / 2, 0, count - shown);
+    const float left = (scene.screenWidth - Width) / 2, top = (scene.screenHeight - float(shown) * Row) / 2 - 40;
+
+    scene.rect(left - 16, top - 48, Width + 32, float(shown) * Row + 92, {12, 15, 20, 215});
+    scene.text(left, top - 38, 20, "Make things");
+    for (int i = first; i < first + shown; ++i)
+    {
+        const Recipe& recipe = recipes()[std::size_t(i)];
+        const bool possible = Crafting::possible(game.player.inventory, recipe);
+        const float y = top + float(i - first) * Row;
+        if (i == selected)
+            scene.rect(left - 8, y - 4, Width + 16, Row - 2, {255, 255, 255, 45});
+        scene.rect(left, y, 18, 18, toScreen(typeOf(recipe.makes.item).color));
+        scene.text(left + 28, y - 1, 17, describe(recipe.makes), {255, 255, 255, std::uint8_t(possible ? 255 : 120)});
+        float x = left + Needs;
+        for (const Stack& need : recipe.needs)
+        {
+            const bool enough = game.player.inventory.count(need.item) >= need.count;
+            scene.text(x, y - 1, 17, describe(need), enough ? Color{170, 230, 150, 255} : Color{230, 130, 110, 200});
+            x += NeedWidth;
+        }
+    }
+    scene.text(left, top + float(shown) * Row + 12, 15, std::string("Wheel: choose    ") + Controls::Break.key + ": make    " + Controls::Craft.key + ": close", {255, 255, 255, 170});
 }
 
 // All controls in a few lines, shown for a moment when the game starts.
@@ -79,23 +129,26 @@ void drawDetails(Scene& scene, const Game& game)
 
 void drawPauseScreen(Scene& scene, unsigned seed)
 {
-    constexpr float LineHeight = 24, KeyColumn = 150;
+    constexpr float KeyColumn = 150, Top = 74, Bottom = 40; // the space taken by the title and the last line
+    constexpr float Lines = float(std::size(Controls::all) + std::size(moreControls));
+    const float lineHeight = std::clamp((scene.screenHeight - Top - Bottom - 24) / Lines, 12.f, 24.f), textSize = lineHeight * 0.7f;
     const float left = scene.screenWidth / 2 - 210;
-    float y = std::max(12.f, scene.screenHeight / 2 - 290);
+    float y = std::max(12.f, (scene.screenHeight - Top - Bottom - Lines * lineHeight) / 2);
     scene.rect(0, 0, scene.screenWidth, scene.screenHeight, {0, 0, 0, 150});
     scene.text(left, y, 34, "Paused");
-    scene.text(left, y += 48, 18, "Click to continue. Closing the window saves the game.");
-    y += 14;
+    scene.text(left, y + 42, 17, "Click to continue. Closing the window saves the game.");
+    y += Top;
     const auto line = [&](const char* key, const char* does)
     {
-        scene.text(left, y += LineHeight, 17, key, {255, 214, 120, 255});
-        scene.text(left + KeyColumn, y, 17, does);
+        scene.text(left, y, textSize, key, {255, 214, 120, 255});
+        scene.text(left + KeyColumn, y, textSize, does);
+        y += lineHeight;
     };
     for (const Control& control : Controls::all)
         line(control.key, control.does);
     for (const auto& [key, does] : moreControls)
         line(key, does);
-    scene.text(left, y + LineHeight + 14, 15, "World " + std::to_string(seed), {255, 255, 255, 150});
+    scene.text(left, y + 12, 15, "World " + std::to_string(seed), {255, 255, 255, 150});
 }
 }
 
@@ -116,13 +169,17 @@ void Hud::say(std::string text, float seconds)
 // To show something new, write a function like the ones above and call it here.
 void Hud::draw(Scene& scene, const Game& game) const
 {
+    drawHealth(scene, game.player);
     drawHotbar(scene, game.player.inventory);
     if (messageTime > 0)
-        scene.text(16, scene.screenHeight - 36, 16, message, fading(messageTime));
+        scene.text(16, scene.screenHeight - 136, 17, message, fading(messageTime));
     if (scene.paused)
         return drawPauseScreen(scene, game.world.generator.seed);
 
-    drawCrosshair(scene);
+    if (game.crafting.isOpen())
+        drawCrafting(scene, game);
+    else
+        drawCrosshair(scene);
     if (showDetails)
         drawDetails(scene, game);
     else if (hintTime > 0)

@@ -2,6 +2,7 @@
 #include "FontLoader.h"
 #include "Fullscreen.h"
 #include "Renderer.h"
+#include "Speaker.h"
 #include <SFML/Graphics.hpp>
 #include <csignal>
 #include <cstdlib>
@@ -36,7 +37,7 @@ struct Playing
     }
 };
 
-void readInput(sf::RenderWindow& window, Renderer& renderer, Input& input, Playing& playing)
+void readInput(sf::RenderWindow& window, Renderer& renderer, Speaker& speaker, Input& input, Playing& playing)
 {
     while (const auto event = window.pollEvent())
     {
@@ -62,6 +63,8 @@ void readInput(sf::RenderWindow& window, Renderer& renderer, Input& input, Playi
                 renderer.reloadShaders();
             else if (key->scancode == Key::F6 || key->scancode == Key::F7)
                 renderer.changeResolution(key->scancode == Key::F7 ? 0.1f : -0.1f);
+            else if (key->scancode == Key::F8)
+                speaker.toggle();
             else if (playing.now && key->scancode != Key::Unknown)
                 input.justPressed[Button(key->scancode).id] = true;
         }
@@ -145,6 +148,7 @@ int runApp(AppGame& game, const char* title, const char* executablePath)
         return EXIT_FAILURE;
 
     Renderer renderer;
+    Speaker speaker;
     Scene scene;
     Input input;
     sf::Clock clock;
@@ -158,7 +162,7 @@ int runApp(AppGame& game, const char* title, const char* executablePath)
     {
         const float frameSeconds = clock.restart().asSeconds();
         scene.fps = mix(scene.fps, 1 / std::max(frameSeconds, 1e-4f), 0.05f);
-        readInput(window, renderer, input, playing);
+        readInput(window, renderer, speaker, input, playing);
         scene.paused = !playing.now;
 
         // The game always advances in equal steps, so it plays the same at any frame rate.
@@ -173,6 +177,7 @@ int runApp(AppGame& game, const char* title, const char* executablePath)
         scene.screenWidth = float(size.x);
         scene.screenHeight = float(size.y);
         game.draw(scene, unspent / AppGame::TickSeconds);
+        speaker.play(scene);
 
         (void)window.setActive(true);
         renderer.draw(scene, int(size.x), int(size.y));

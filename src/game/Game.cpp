@@ -35,6 +35,23 @@ void Game::goToStart()
     player.respawnAt(startPosition);
 }
 
+void Game::faint()
+{
+    goToStart();
+    player.health = Player::MaxHealth;
+    dayNight.setHour(7);
+    hud.say("You fainted. You wake up where you started, the next morning.", 8);
+}
+
+std::optional<Vec3> Game::lightNear(Vec3 place, float radius) const
+{
+    std::optional<Vec3> nearest = world.lampNear(place, radius);
+    for (const auto& entity : entities)
+        if (const float distance = length(entity->position - place); entity->shines && distance < (nearest ? length(*nearest - place) : radius))
+            nearest = entity->position;
+    return nearest;
+}
+
 bool Game::save()
 {
     startSaving();
@@ -69,12 +86,17 @@ void Game::populate(float minDistance)
         if (std::count_if(entities.begin(), entities.end(), [&](const auto& entity) { return entity->kind == &kind; }) >= kind.howMany)
             continue;
 
+        if (kind.onlyInDark && !dayNight.dark())
+            continue;
+
         // Try one random spot; if it is no good, there is always the next time.
         const Vec3 spot = player.position + directionFrom(randomBetween(0, 2 * Pi), 0) * randomBetween(minDistance, 90);
         const Vec3 place = world.standingPlace(spot);
         const Cell feet = cellAt(place);
         const Block ground = world.get(feet + Cell{0, -1, 0});
         if (std::find(kind.ground.begin(), kind.ground.end(), ground) == kind.ground.end() || world.get(feet) != Block::Air)
+            continue;
+        if (kind.onlyInDark && lightNear(feet.center(), 12))
             continue;
         entities.push_back(kind.make(place));
         entities.back()->kind = &kind;
@@ -93,9 +115,13 @@ void Game::tick(const Input& newInput)
 {
     input = newInput;
     time += TickSeconds;
+    const bool wasDark = dayNight.dark();
     dayNight.update(TickSeconds, input.down(Controls::SkipTime));
+    if (dayNight.dark() && !wasDark)
+        hud.say("Night falls. Shades stay away from lamps.", 8);
     if (input.pressed(Controls::Respawn))
         goToStart();
+    crafting.update(*this, TickSeconds);
 
     // By index, because update() may spawn new entities.
     for (std::size_t i = 0; i < entities.size(); ++i)
@@ -120,6 +146,11 @@ void Game::tick(const Input& newInput)
 void Game::draw(Scene& scene, float blend)
 {
     scene.time = time;
+    if (scene.tones.empty())
+        for (int i = 0; i < int(Sound::Count); ++i)
+            scene.tones.push_back(toneOf(Sound(i)));
+    std::swap(scene.sounds, sounds);
+    sounds.clear();
     dayNight.draw(scene);
     world.draw(scene, player.position);
     for (const auto& entity : entities)

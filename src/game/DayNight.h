@@ -9,6 +9,7 @@ public:
     void draw(Scene& scene) const;
 
     float hour() const { return time * 24; }
+    bool dark() const { return hour() < 5.5f || hour() > 19; }
     void setHour(float hour) { time = hour / 24; }
 
 private:

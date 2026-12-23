@@ -13,6 +13,7 @@ constexpr float TooSlow = 1.5f;  // hits softer than this don't bounce
 SlimeBall::SlimeBall(Vec3 position) : Entity(position, Size, Size), timeLeft(GlowSeconds)
 {
     leaveDistance = 150;
+    shines = true;
 }
 
 void SlimeBall::update(Game& game, float dt)
@@ -27,7 +28,10 @@ void SlimeBall::update(Game& game, float dt)
     applyPhysics(game.world, dt);
     for (int axis = 0; axis < 3; ++axis) // physics stops what hits something; send it back instead
         if (velocity[axis] == 0 && std::abs(before[axis]) > TooSlow)
+        {
             velocity[axis] = -before[axis] * Bounce;
+            game.sound(Sound::Squish, position, std::abs(before[axis]) / 20);
+        }
 }
 
 void SlimeBall::draw(Scene& scene, float blend) const

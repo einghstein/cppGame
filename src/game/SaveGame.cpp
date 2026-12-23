@@ -40,6 +40,9 @@ const Saved table[] = {
          in >> place.x >> place.y >> place.z >> game.player.yaw >> game.player.pitch;
          game.player.respawnAt(place);
      }},
+    {"health",
+     [](std::ostream& out, const Game& game) { out << game.player.health; },
+     [](std::istream& in, Game& game) { in >> game.player.health; }},
     {"torch",
      [](std::ostream& out, const Game& game) { out << game.player.torchOn; },
      [](std::istream& in, Game& game) { in >> game.player.torchOn; }},

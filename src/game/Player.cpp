@@ -1,6 +1,7 @@
 #include "Player.h"
 #include "Game.h"
 #include "content/Controls.h"
+#include "content/Crumbs.h"
 
 namespace
 {
@@ -10,7 +11,11 @@ constexpr float GroundGrip = 55, AirGrip = 14, WaterGrip = 16; // how quickly sp
 constexpr float JumpSpeed = 8.4f;     // enough to clear one block, not two
 constexpr float JumpGrace = 0.1f;     // you can still jump this long after walking off an edge
 constexpr float Reach = 5;
-constexpr float HandInterval = 0.22f; // delay between blocks while holding the button
+constexpr float SafeLanding = 15.5f;  // speed of falling 4 blocks
+constexpr float LandingDamage = 0.6f; // for each m/s above that
+constexpr float HurtPause = 0.7f;     // nothing can hurt you again this soon
+constexpr float RecoverAfter = 6, RecoverSpeed = 0.4f; // seconds, health per second
+constexpr float StepLength = 1.65f;    // metres
 }
 
 Player::Player(Vec3 position) : Entity(position, Width, Height)
@@ -28,18 +33,48 @@ void Player::respawnAt(Vec3 place)
 
 void Player::update(Game& game, float dt)
 {
+    const bool wasInWater = inWater;
     look(game.input);
     move(game.input, dt);
     applyPhysics(game.world, dt);
+    if (inWater && !wasInWater && velocity.y < -3)
+        game.sound(Sound::Splash, position, -velocity.y / 15);
 
-    // Things that only make walking feel right
-    const float speed = std::hypot(velocity.x, velocity.z);
+    sinceHurt += dt;
+    if (sinceHurt > RecoverAfter)
+        health = approach(health, MaxHealth, RecoverSpeed * dt);
+    feelGround(game, dt);
+    useHands(game, dt);
+}
+
+// Footsteps, hard landings, and everything that only makes walking feel right.
+void Player::feelGround(Game& game, float dt)
+{
+    const float speed = std::hypot(velocity.x, velocity.z), walkedBefore = walked;
     sinceGround = onGround ? 0 : sinceGround + dt;
     walked += onGround ? speed * dt : 0;
     bob = approach(bob, onGround ? std::min(speed / WalkSpeed, 1.3f) : 0, 6 * dt);
     stepLag = (stepLag + steppedUp) * std::exp(-14 * dt);
 
-    useHands(game, dt);
+    const Sound ground = typeOf(game.world.get(cellAt(position - Vec3{0, 0.5f, 0}))).sound;
+    if (landed > 3)
+        game.sound(ground, position, landed / 20);
+    else if (std::floor(walked / StepLength) != std::floor(walkedBefore / StepLength))
+        game.sound(ground, position, 0.25f);
+    if (landed > SafeLanding && !inWater)
+        hurt(game, (landed - SafeLanding) * LandingDamage);
+}
+
+void Player::hurt(Game& game, float amount, Vec3 push)
+{
+    if (sinceHurt < HurtPause)
+        return;
+    sinceHurt = 0;
+    health -= amount;
+    velocity += push;
+    game.sound(Sound::Hurt, position);
+    if (health <= 0)
+        game.faint();
 }
 
 void Player::look(const Input& input)
@@ -79,31 +114,32 @@ void Player::useHands(Game& game, float dt)
     for (int slot = 0; slot < Inventory::SlotCount; ++slot)
         if (input.pressed(Controls::hotbarSlot(slot)))
             inventory.select(slot);
-    inventory.select(inventory.selectedSlot() - input.wheel);
     if (input.pressed(Controls::Torch))
-        torchOn = !torchOn;
-    discardCooldown -= dt;
-    if (input.pressed(Controls::Discard) || (input.down(Controls::Discard) && discardCooldown <= 0))
     {
-        discardCooldown = input.pressed(Controls::Discard) ? 0.4f : 0.03f; // one at first, then quickly
-        inventory.useSelected();
+        torchOn = !torchOn;
+        game.sound(Sound::Click, position);
     }
+    if (game.crafting.isOpen())
+        return target.reset();
+    inventory.select(inventory.selectedSlot() - input.wheel);
+    if (discarding(input, Controls::Discard, dt))
+        inventory.useSelected();
 
     target = game.world.raycast(eyePosition(), lookDirection(), Reach);
 
-    // Clicking acts at once, holding the button repeats.
-    handCooldown -= dt;
-    const auto acts = [&](Button button) { return input.pressed(button) || (input.down(button) && handCooldown <= 0); };
-    const bool hitting = acts(Controls::Break), placing = acts(Controls::Place);
-    if (hitting || placing)
-        handCooldown = HandInterval;
-
-    if (hitting)
+    swing = approach(swing, 0, 5 * dt);
+    if (breaking(input, Controls::Break, dt))
+    {
+        swing = 1;
         hit(game);
-    else if (placing)
+    }
+    else if (placing(input, Controls::Place, dt))
     {
         if (const Item held = inventory.selectedItem(); held && typeOf(held).onUse && typeOf(held).onUse(game))
+        {
+            swing = 1;
             inventory.useSelected();
+        }
     }
     else if (target && input.pressed(Controls::Use))
         if (const auto use = typeOf(game.world.get(target->cell)).onUse)
@@ -116,7 +152,7 @@ void Player::hit(Game& game)
     Entity* closest = nullptr;
     float distance = target ? target->distance : Reach;
     for (const auto& entity : game.entities)
-        if (const float away = entity->bounds().hitBy(eyePosition(), lookDirection()); entity.get() != this && away < distance)
+        if (const float away = entity->bounds().hitBy(eyePosition(), lookDirection()); entity->touchable && entity.get() != this && away < distance)
         {
             closest = entity.get();
             distance = away;
@@ -130,6 +166,8 @@ void Player::hit(Game& game)
     if (!type.breakable)
         return;
     game.world.remove(target->cell);
+    game.sound(type.sound, target->cell.center());
+    game.spawn<Crumbs>(target->cell, type.look);
     game.give(type.drops ? type.drops : type.id);
 }
 
@@ -141,17 +179,42 @@ bool Player::placeSelectedBlock(Game& game)
     if (game.world.solid(place))
         return false;
     for (const auto& entity : game.entities)
-        if (entity->bounds().overlaps(place))
+        if (entity->touchable && entity->bounds().overlaps(place))
             return false;
     const Block block = inventory.selectedItem().block();
     game.world.set(place, block);
-    return game.world.get(place) == block;
+    if (game.world.get(place) != block)
+        return false;
+    game.sound(typeOf(block).sound, place.center(), 0.7f);
+    return true;
 }
 
 Vec3 Player::eye(Vec3 feet) const
 {
-    const float sway = std::sin(walked * 1.9f) * bob * 0.02f, lift = std::abs(std::cos(walked * 1.9f)) * bob * 0.05f;
+    const float sway = std::sin(walked * Pi / StepLength) * bob * 0.02f, lift = std::abs(std::cos(walked * Pi / StepLength)) * bob * 0.05f;
     return feet + turned({sway, EyeHeight + lift - stepLag, 0});
+}
+
+// What the player holds, at the right edge of the view.
+void Player::drawHand(Scene& scene, Vec3 eyes) const
+{
+    const Item held = inventory.selectedItem();
+    if (!held)
+        return;
+    const Vec3 right = directionFrom(yaw + Pi / 2, 0), ahead = lookDirection(), up = cross(right, ahead);
+    const float push = std::sin(swing * Pi) * 0.15f, sway = std::sin(walked * Pi / StepLength) * bob * 0.012f;
+    const Vec3 place = eyes + right * (0.4f + sway - push * 0.6f) - up * (0.29f - push * 0.3f) + ahead * (0.5f + push);
+    const float size = held.isBlock() ? 0.15f : 0.11f;
+    Material look = held.isBlock() ? typeOf(held.block()).look : Material{.color = typeOf(held).color};
+    look.clear = 0;
+    if (torchOn) // it is right next to it and would look burnt out
+        look.color *= 0.3f;
+    look.glow = std::max(look.glow, 0.05f); // so that it can be seen anywhere, and throws no shadow
+    scene.object();
+    if (held.isBlock())
+        scene.box(place, {size, size, size}, yaw + 0.5f, look);
+    else
+        scene.ball(place, {size, size, size}, yaw, look);
 }
 
 void Player::draw(Scene& scene, float blend) const
@@ -163,16 +226,18 @@ void Player::draw(Scene& scene, float blend) const
 
     // Our own body: not visible from inside, but it casts a shadow and shows up in mirrors.
     const Material skin{.color = {0.75f, 0.5f, 0.36f}}, shirt{.color = {0.08f, 0.3f, 0.42f}}, trousers{.color = {0.1f, 0.1f, 0.16f}};
-    const float swing = std::sin(walked * 1.9f) * bob * 0.22f;
+    const float stride = std::sin(walked * Pi / StepLength) * bob * 0.22f;
     scene.object(true);
     for (const float side : {-1.f, 1.f})
     {
-        scene.box(feet + turned({side * 0.12f, 0.375f, side * swing}), {0.2f, 0.75f, 0.22f}, yaw, trousers);
-        scene.box(feet + turned({side * 0.32f, 1.08f, -side * swing}), {0.14f, 0.65f, 0.18f}, yaw, skin);
+        scene.box(feet + turned({side * 0.12f, 0.375f, side * stride}), {0.2f, 0.75f, 0.22f}, yaw, trousers);
+        scene.box(feet + turned({side * 0.32f, 1.08f, -side * stride}), {0.14f, 0.65f, 0.18f}, yaw, skin);
     }
     scene.box(feet + turned({0, 1.08f, 0}), {0.48f, 0.66f, 0.26f}, yaw, shirt);
     scene.box(feet + turned({0, 1.6f, 0}), {0.36f, 0.36f, 0.36f}, yaw, skin);
 
+    drawHand(scene, scene.camera.position);
+
     if (torchOn)
-        scene.light(eye(feet) + turned({0.25f, -0.2f, -0.3f}), {8, 5.6f, 3.2f}, 0.05f);
+        scene.light(eye(feet) + turned({-0.3f, -0.2f, -0.3f}), {8, 5.6f, 3.2f}, 0.05f);
 }

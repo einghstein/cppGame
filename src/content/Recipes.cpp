@@ -1,0 +1,17 @@
+#include "Recipes.h"
+
+namespace
+{
+const Recipe table[] = {
+    {.makes = {Block::Planks, 4}, .needs = {{Block::Wood, 1}}},
+    {.makes = {Block::Bricks, 4}, .needs = {{Block::Dirt, 3}, {Block::Stone, 1}}},
+    {.makes = {Block::StoneBricks, 4}, .needs = {{Block::Stone, 4}}},
+    {.makes = {Block::Glass, 2}, .needs = {{Block::Sand, 2}}},
+    {.makes = {Block::Lamp, 2}, .needs = {{Block::Glass, 1}, {Thing::SlimeBall, 1}}},
+    {.makes = {Block::Lamp, 6}, .needs = {{Block::Glass, 3}, {Block::Crystal, 1}}},
+    {.makes = {Block::Mirror, 2}, .needs = {{Block::Glass, 2}, {Block::Snow, 1}}},
+    {.makes = {Block::Jelly, 1}, .needs = {{Thing::SlimeBall, 2}}},
+};
+}
+
+std::span<const Recipe> recipes() { return table; }

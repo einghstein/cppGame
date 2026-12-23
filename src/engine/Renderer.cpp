@@ -152,19 +152,21 @@ void Renderer::keepFast()
         resolution = std::clamp(resolution * std::sqrt(GoalMs / ms), 0.25f, 1.f);
 }
 
-void Renderer::resize(int newWidth, int newHeight)
+// They are as large as the window. Tracing fewer pixels uses only a corner of them, so changing the
+// resolution costs nothing and keeps everything collected so far.
+void Renderer::makeTargets(int newWidth, int newHeight)
 {
-    if (newWidth == width && newHeight == height)
+    if (newWidth == targetWidth && newHeight == targetHeight)
         return;
-    width = newWidth;
-    height = newHeight;
+    targetWidth = newWidth;
+    targetHeight = newHeight;
     for (Id* texture : {&albedo, &light, &sharp, &surface[0], &surface[1], &history[0], &history[1], &smooth[0], &smooth[1]})
     {
         glDeleteTextures(1, texture);
         *texture = makeTexture(GL_TEXTURE_2D, GL_LINEAR);
         const bool precise = texture == &surface[0] || texture == &surface[1];
-        const std::vector<float> nothing(std::size_t(width) * std::size_t(height) * 4, 0.f);
-        glTexImage2D(GL_TEXTURE_2D, 0, precise ? GL_RGBA32F : GL_RGBA16F, width, height, 0, GL_RGBA, GL_FLOAT, nothing.data());
+        glTexImage2D(GL_TEXTURE_2D, 0, precise ? GL_RGBA32F : GL_RGBA16F, targetWidth, targetHeight, 0, GL_RGBA, GL_FLOAT, nullptr);
+        glClearTexImage(*texture, 0, GL_RGBA, GL_FLOAT, nullptr);
     }
 }
 
@@ -287,6 +289,7 @@ void Renderer::begin(Id program, std::initializer_list<Id> targets, std::initial
         set(program, name, unit++);
     }
     glUniform2i(glGetUniformLocation(program, "uSize"), width, height);
+    glUniform2i(glGetUniformLocation(program, "uPrevSize"), previousWidth, previousHeight);
     const float lens = std::tan(camera.fov * Pi / 360);
     glUniform2f(glGetUniformLocation(program, "uLens"), lens * float(width) / float(height), lens);
     set(program, "uEye", camera.position - origin);
@@ -311,7 +314,11 @@ void Renderer::draw(const Scene& scene, int windowWidth, int windowHeight)
     if (timeThisFrame)
         glBeginQuery(GL_TIME_ELAPSED, timer);
 
-    resize(std::max(1, int(float(windowWidth) * resolution)), std::max(1, int(float(windowHeight) * resolution)));
+    makeTargets(windowWidth, windowHeight);
+    previousWidth = width;
+    previousHeight = height;
+    width = std::max(1, int(float(windowWidth) * resolution));
+    height = std::max(1, int(float(windowHeight) * resolution));
     uploadBlocks(*scene.voxels);
     origin = scene.voxels->origin.corner();
     uploadScene(scene);
