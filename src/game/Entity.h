@@ -5,7 +5,7 @@ class Game;
 struct CreatureKind;
 
 // Anything in the world that is not a block. To add one: derive from Entity, write update() and
-// draw(), and create it with game.spawn<YourThing>(position). Slime, Shade and SlimeBall are examples.
+// draw(), and create it with game.spawn<YourThing>(position). Slime, Sheep, Fish and Shade are examples.
 // To let it appear by itself around the player, add it to the table in content/Creatures.cpp.
 class Entity
 {
@@ -35,6 +35,9 @@ public:
 protected:
     // Gravity, water and collisions. Call this once per update, after changing velocity.
     void applyPhysics(const World& world, float dt);
+
+    // Is there dry ground this far ahead, neither a wall nor a deep drop? For creatures that walk or hop.
+    bool safeAhead(const World& world, float distance) const;
 
     float gravity = 1;        // 0 = floats, for things that fly
     float stepHeight = 0;     // how high it can walk up without jumping

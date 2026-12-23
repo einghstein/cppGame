@@ -55,6 +55,7 @@ void Speaker::play(const Scene& scene)
     if (!on)
         return;
 
+    sf::Listener::setGlobalVolume(100 * scene.volume);
     const Vec3 ears = scene.camera.position, ahead = directionFrom(scene.camera.yaw, scene.camera.pitch);
     sf::Listener::setPosition({ears.x, ears.y, ears.z});
     sf::Listener::setDirection({ahead.x, ahead.y, ahead.z});

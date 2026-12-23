@@ -9,6 +9,7 @@ enum class Block : std::uint8_t
     Air, Bedrock, Stone, Dirt, Grass, Sand, Snow, Wood, Leaves, Planks, Bricks, Glass, Water,
     Lamp, LampOff, Mirror, AutumnLeaves, PineLeaves, Cactus, Crystal,
     StoneBricks, Jelly, Bed, SeededSoil,
+    Door, OpenDoor, Wool,
     Count
 };
 

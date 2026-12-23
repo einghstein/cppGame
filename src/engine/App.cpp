@@ -19,7 +19,7 @@ void requestQuit(int signal)
 }
 
 // While playing, the mouse belongs to the game. Escape or switching to another window pauses,
-// a click continues.
+// Escape or a click continues.
 struct Playing
 {
     bool now = false;
@@ -58,14 +58,14 @@ void readInput(sf::RenderWindow& window, Renderer& renderer, Speaker& speaker, I
                 playing.settling = 30;
             }
             else if (key->scancode == Key::Escape)
-                playing.set(window, false);
+                playing.set(window, !playing.now);
             else if (key->scancode == Key::F5)
                 renderer.reloadShaders();
             else if (key->scancode == Key::F6 || key->scancode == Key::F7)
                 renderer.changeResolution(key->scancode == Key::F7 ? 0.1f : -0.1f);
             else if (key->scancode == Key::F8)
                 speaker.toggle();
-            else if (playing.now && key->scancode != Key::Unknown)
+            else if (key->scancode != Key::Unknown)
                 input.justPressed[Button(key->scancode).id] = true;
         }
         else if (const auto* button = event->getIf<sf::Event::MouseButtonPressed>())
@@ -81,7 +81,7 @@ void readInput(sf::RenderWindow& window, Renderer& renderer, Speaker& speaker, I
 
     input.held.reset();
     if (!playing.now || !window.isOpen())
-        return input.clearOneShots();
+        return;
     for (int i = 0; i < Button::KeyCount; ++i)
         input.held[i] = sf::Keyboard::isKeyPressed(Key(i));
     bool anyButton = false;
@@ -164,6 +164,11 @@ int runApp(AppGame& game, const char* title, const char* executablePath)
         scene.fps = mix(scene.fps, 1 / std::max(frameSeconds, 1e-4f), 0.05f);
         readInput(window, renderer, speaker, input, playing);
         scene.paused = !playing.now;
+        if (scene.paused)
+        {
+            game.whilePaused(input);
+            input.clearOneShots();
+        }
 
         // The game always advances in equal steps, so it plays the same at any frame rate.
         for (unspent += scene.paused ? 0 : std::min(frameSeconds, 0.1f); unspent >= AppGame::TickSeconds; unspent -= AppGame::TickSeconds)

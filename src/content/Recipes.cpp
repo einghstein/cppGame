@@ -10,6 +10,8 @@ const Recipe table[] = {
     {.makes = {Block::Lamp, 2}, .needs = {{Block::Glass, 1}, {Thing::SlimeBall, 1}}},
     {.makes = {Block::Lamp, 6}, .needs = {{Block::Glass, 3}, {Block::Crystal, 1}}},
     {.makes = {Block::Mirror, 2}, .needs = {{Block::Glass, 2}, {Block::Snow, 1}}},
+    {.makes = {Block::Door, 2}, .needs = {{Block::Planks, 4}}},
+    {.makes = {Block::Bed, 1}, .needs = {{Block::Planks, 4}, {Block::Wool, 2}}},
     {.makes = {Block::Bed, 1}, .needs = {{Block::Planks, 4}, {Block::Leaves, 6}}},
     {.makes = {Block::Jelly, 1}, .needs = {{Thing::SlimeBall, 2}}},
 };

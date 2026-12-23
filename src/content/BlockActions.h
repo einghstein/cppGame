@@ -13,6 +13,23 @@ void turnInto(Game& game, Cell cell) // for switches
     game.sound(Sound::Click, cell.center());
 }
 
+// For doors: all that stand on top of each other move together, unless someone is in the way.
+template <Block Becomes>
+void swing(Game& game, Cell door)
+{
+    const Block before = game.world.get(door);
+    while (game.world.get(door - Cell{0, 1, 0}) == before)
+        door.y -= 1;
+    int height = 0;
+    for (; game.world.get(door + Cell{0, height, 0}) == before; ++height)
+        for (const auto& entity : game.entities)
+            if (typeOf(Becomes).solid && entity->bounds().overlaps(door + Cell{0, height, 0}))
+                return;
+    for (int y = 0; y < height; ++y)
+        game.world.set(door + Cell{0, y, 0}, Becomes);
+    game.sound(Sound::Door, door.center());
+}
+
 void sleep(Game& game, Cell bed);     // until the morning, and makes this the place to wake up
 void growPlant(Game& game, Cell soil); // whatever belongs in this landscape, if there is open sky above
 void spreadGrass(Game& game, Cell dirt);

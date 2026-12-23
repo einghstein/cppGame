@@ -10,6 +10,7 @@ public:
 
     virtual ~AppGame() = default;
     virtual void tick(const Input& input) = 0;           // advance the world by TickSeconds
+    virtual void whilePaused(const Input&) {}            // instead of tick; only key presses arrive
     virtual void draw(Scene& scene, float blend) = 0;    // blend 0..1 = how far we are between the last two ticks
 };
 

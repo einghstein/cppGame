@@ -22,7 +22,7 @@ inline constexpr Control Sprint{Key::LShift, "Shift", "run"};
 
 inline constexpr Control Break{Mouse::Left, "Left click", "break a block, hit a creature"};
 inline constexpr Control Place{Mouse::Right, "Right click", "place a block, use what you hold"};
-inline constexpr Control Use{Key::E, "E", "switch a lamp, sleep in a bed"};
+inline constexpr Control Use{Key::E, "E", "use a door, lamp or bed"};
 inline constexpr Control Backpack{Key::Tab, "Tab", "next row of your backpack"};
 inline constexpr Control Discard{Key::Q, "Q", "throw away what you hold, hold for more"};
 
@@ -36,7 +36,10 @@ inline constexpr Control all[] = {
     Forward, Left, Back, Right, Jump, Sprint, Break, Place, Use, Backpack, Discard, Craft, Torch, Respawn, SkipTime, DebugInfo,
 };
 
+// On the pause screen
+inline constexpr Button MenuUp = Key::Up, MenuDown = Key::Down, MenuLess = Key::Left, MenuMore = Key::Right;
+
 inline Button hotbarSlot(int place) { return Key(int(Key::Num1) + place); } // keys 1..9, 0
 
-inline constexpr float MouseSensitivity = 0.0022f; // radians per pixel
+inline constexpr float MouseSensitivity = 0.0022f; // radians per pixel, at 100 %
 }

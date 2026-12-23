@@ -15,7 +15,7 @@ constexpr struct { const char *key, *does; } moreControls[] = {
     {"F6, F7", "faster, sharper picture"},
     {"F8", "sound on or off"},
     {"F11", "fullscreen on or off"},
-    {"Esc", "pause"},
+    {"Esc", "pause and continue"},
 };
 
 Color fading(float secondsLeft) { return {255, 255, 255, std::uint8_t(255 * std::clamp(secondsLeft, 0.f, 1.f))}; }
@@ -137,7 +137,7 @@ void drawHint(Scene& scene, Color color)
     int count = 0;
     for (const Control& control : Controls::all)
         text += std::string(control.key) + ' ' + control.does + (++count % 4 ? "    " : "\n");
-    scene.text(16, 14, 15, text + "Esc pause and help", color);
+    scene.text(16, 14, 15, text + "Esc pause, settings and help", color);
 }
 
 void drawDetails(Scene& scene, const Game& game)
@@ -158,17 +158,33 @@ std::string goalOf(const Game& game)
     return game.goal < int(goals().size()) ? std::string("Goal: ") + goals()[std::size_t(game.goal)].text : "";
 }
 
+void drawSettings(Scene& scene, const Settings& settings, float left, float top)
+{
+    constexpr float Row = 28;
+    scene.text(left, top, 20, "Settings");
+    for (int i = 0; i < int(Option::Count); ++i)
+    {
+        const float y = top + 34 + float(i) * Row;
+        if (Option(i) == settings.selectedOption())
+            scene.rect(left - 8, y - 4, 300, Row - 2, {255, 255, 255, 45});
+        scene.text(left, y, 16, typeOf(Option(i)).name);
+        scene.text(left + 170, y, 16, settings.describe(Option(i)), {255, 214, 120, 255});
+    }
+    scene.text(left, top + 42 + float(Option::Count) * Row, 14, "Arrow keys: choose and change", {255, 255, 255, 170});
+}
+
 void drawPauseScreen(Scene& scene, const Game& game)
 {
     constexpr float KeyColumn = 150, Top = 74, Bottom = 40; // the space taken by the title and the last line
     constexpr float Lines = float(std::size(Controls::all) + std::size(moreControls));
     const float lineHeight = std::clamp((scene.screenHeight - Top - Bottom - 24) / Lines, 12.f, 24.f), textSize = lineHeight * 0.7f;
-    const float left = scene.screenWidth / 2 - 210;
+    const float left = std::max(16.f, scene.screenWidth / 2 - 400);
     float y = std::max(12.f, (scene.screenHeight - Top - Bottom - Lines * lineHeight) / 2);
     scene.rect(0, 0, scene.screenWidth, scene.screenHeight, {0, 0, 0, 150});
     scene.text(left, y, 34, "Paused");
-    scene.text(left, y + 42, 17, "Click to continue. Closing the window saves the game.");
+    scene.text(left, y + 42, 17, "Click or press Esc to continue. Closing the window saves the game.");
     y += Top;
+    drawSettings(scene, game.settings, std::min(left + 490, scene.screenWidth - 310), y);
     const auto line = [&](const char* key, const char* does)
     {
         scene.text(left, y, textSize, key, {255, 214, 120, 255});

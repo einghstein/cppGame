@@ -23,7 +23,7 @@ void Slime::update(Game& game, float dt)
         if (untilHop <= 0)
         {
             yaw += randomBetween(-0.9f, 0.9f);
-            if (safeAhead(game.world))
+            if (safeAhead(game.world, 1.8f))
                 velocity = directionFrom(yaw, 0) * HopForward + Vec3{0, HopUp, 0};
             else
                 yaw += Pi * 0.6f; // turn away and look again next time
@@ -47,21 +47,6 @@ void Slime::onHit(Game& game)
         return;
     gone = true;
     game.sound(Sound::Squish, position);
-}
-
-// Would the next hop land on dry ground that isn't far below?
-bool Slime::safeAhead(const World& world) const
-{
-    const Cell landing = cellAt(position + directionFrom(yaw, 0) * 1.8f);
-    for (int drop = 1; drop >= -3; --drop)
-    {
-        const Cell below = landing + Cell{0, drop, 0};
-        if (world.liquid(below))
-            return false;
-        if (world.solid(below))
-            return true;
-    }
-    return false;
 }
 
 void Slime::draw(Scene& scene, float blend) const

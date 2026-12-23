@@ -117,6 +117,7 @@ public:
     // What can be heard from now on: a sound from `tones`, where it is, and how loud (0..1)
     struct Noise { int tone; Vec3 position; float volume; };
     std::vector<Noise> sounds;
+    float volume = 1; // of everything, 0..1
 
     // HUD, in pixels from the top left
     void rect(float x, float y, float w, float h, Color color) { hud.push_back({x, y, w, h, color, {}, 0}); }

@@ -24,6 +24,16 @@ bool throwIt(Game& game)
     return true;
 }
 
+template <int Health>
+bool eat(Game& game)
+{
+    if (game.player.health >= Player::MaxHealth)
+        return false;
+    game.player.health = std::min(game.player.health + float(Health), Player::MaxHealth);
+    game.sound(Sound::Eat, game.player.position);
+    return true;
+}
+
 // Puts seeds into the ground we look at.
 bool sow(Game& game)
 {
@@ -42,6 +52,7 @@ bool sow(Game& game)
 constexpr ItemType table[] = {
     {.id = Thing::SlimeBall, .name = "Slime ball", .color = SlimeBall::Color, .onUse = throwIt<SlimeBall>},
     {.id = Thing::Seeds, .name = "Seeds", .color = {0.42f, 0.55f, 0.10f}, .onUse = sow},
+    {.id = Thing::Fish, .name = "Fish", .color = {0.85f, 0.32f, 0.06f}, .onUse = eat<3>},
 };
 static_assert(describesEvery<Thing>(table), "every Thing needs exactly one entry in this table");
 

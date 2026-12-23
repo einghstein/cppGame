@@ -35,7 +35,7 @@ void Player::respawnAt(Vec3 place)
 void Player::update(Game& game, float dt)
 {
     const bool wasInWater = inWater;
-    look(game.input);
+    look(game);
     move(game.input, dt);
     applyPhysics(game.world, dt);
     if (inWater && !wasInWater && velocity.y < -3)
@@ -78,10 +78,11 @@ void Player::hurt(Game& game, float amount, Vec3 push)
         game.faint();
 }
 
-void Player::look(const Input& input)
+void Player::look(const Game& game)
 {
-    yaw = std::remainder(yaw + input.lookX * Controls::MouseSensitivity, 2 * Pi);
-    pitch = std::clamp(pitch - input.lookY * Controls::MouseSensitivity, -1.55f, 1.55f);
+    const float speed = Controls::MouseSensitivity * game.settings[Option::MouseSpeed] / 100;
+    yaw = std::remainder(yaw + game.input.lookX * speed, 2 * Pi);
+    pitch = std::clamp(pitch - game.input.lookY * speed, -1.55f, 1.55f);
 }
 
 void Player::move(const Input& input, float dt)
@@ -128,7 +129,7 @@ void Player::useHands(Game& game, float dt)
     if (discarding(input, Controls::Discard, dt))
         inventory.useSelected();
 
-    target = game.world.raycast(eyePosition(), lookDirection(), Reach);
+    target = game.world.raycast(eyePosition(), lookDirection(), Reach, true);
 
     swing = approach(swing, 0, 5 * dt);
     if (breaking(input, Controls::Break, dt))

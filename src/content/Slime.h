@@ -13,8 +13,6 @@ public:
     void onHit(Game& game) override;
 
 private:
-    bool safeAhead(const World& world) const;
-
     Vec3 color;
     float untilHop = 1;
     float squash = 0; // -1 flat .. 1 stretched

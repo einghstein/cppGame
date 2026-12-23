@@ -48,19 +48,15 @@ void Entity::applyPhysics(const World& world, float dt)
 bool Entity::slide(const World& world, int axis, float distance)
 {
     position[axis] += distance;
-    if (distance == 0 || !world.overlapsSolid(bounds()))
-        return false;
-    if (distance > 0)
+    bool hit = false;
+    // Back out of one block for each one it may have entered: more than one when coming down from a step.
+    for (int i = 0; distance != 0 && i <= int(std::abs(distance)) && world.overlapsSolid(bounds()); ++i)
     {
-        const float edge = bounds().max[axis];
-        position[axis] -= edge - std::floor(edge) + Gap;
+        hit = true;
+        const float edge = distance > 0 ? bounds().max[axis] : bounds().min[axis];
+        position[axis] += distance > 0 ? std::floor(edge) - edge - Gap : std::floor(edge) + 1 - edge + Gap;
     }
-    else
-    {
-        const float edge = bounds().min[axis];
-        position[axis] += std::floor(edge) + 1 - edge + Gap;
-    }
-    return true;
+    return hit;
 }
 
 // Sideways movement. When a wall is in the way, tries again from one step higher.
@@ -98,4 +94,20 @@ void Entity::walk(const World& world, float dt, bool canStep)
         velocity.x = 0;
     if (hitZ)
         velocity.z = 0;
+}
+
+bool Entity::safeAhead(const World& world, float distance) const
+{
+    const Cell place = cellAt(position + directionFrom(yaw, 0) * distance);
+    if (world.solid(place + Cell{0, 1, 0}))
+        return false;
+    for (int drop = 0; drop >= -3; --drop)
+    {
+        const Cell below = place + Cell{0, drop, 0};
+        if (world.liquid(below))
+            return false;
+        if (world.solid(below))
+            return true;
+    }
+    return false;
 }

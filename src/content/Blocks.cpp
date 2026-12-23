@@ -34,6 +34,9 @@ constexpr BlockType types[] = {
     {.id = Block::StoneBricks, .name = "Stone bricks", .look = {.color = {0.34f, 0.34f, 0.36f}, .grain = 0.2f, .pattern = Pattern::Bricks}},
     {.id = Block::Jelly, .name = "Jelly", .look = {.color = {0.25f, 0.9f, 0.35f}, .mirror = 0.06f, .clear = 0.35f}, .sound = Sound::Squish, .bounce = 0.9f},
     {.id = Block::Bed, .name = "Bed", .look = {.color = {0.50f, 0.31f, 0.15f}, .topColor = {0.60f, 0.07f, 0.08f}, .grain = 0.1f}, .sound = Sound::Wood, .onUse = sleep},
+    {.id = Block::Door, .name = "Door", .look = {.color = {0.36f, 0.20f, 0.09f}, .grain = 0.12f, .pattern = Pattern::Planks}, .sound = Sound::Wood, .onUse = swing<Block::OpenDoor>},
+    {.id = Block::OpenDoor, .name = "Door (open)", .look = {.color = {0.36f, 0.20f, 0.09f}, .clear = 0.8f, .grain = 0}, .solid = false, .drops = Block::Door, .sound = Sound::Wood, .onUse = swing<Block::Door>},
+    {.id = Block::Wool, .name = "Wool", .look = {.color = {0.80f, 0.77f, 0.70f}, .grain = 0.3f}, .sound = Sound::Soft},
     {.id = Block::SeededSoil, .name = "Seeded soil",
      .look = {.color = {0.26f, 0.15f, 0.08f}, .topColor = {0.42f, 0.55f, 0.10f}, .grain = 0.6f}, .drops = Thing::Seeds, .sound = Sound::Soft, .asTimePasses = growPlant},
 };

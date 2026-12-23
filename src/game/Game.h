@@ -4,6 +4,7 @@
 #include "Hud.h"
 #include "Player.h"
 #include "Random.h"
+#include "Settings.h"
 #include "Weather.h"
 #include "World.h"
 #include "engine/App.h"
@@ -22,6 +23,7 @@ public:
     bool save(); // right now, waiting until it is done; false if it could not be stored
 
     void tick(const Input& input) override;
+    void whilePaused(const Input& input) override { settings.choose(input); }
     void draw(Scene& scene, float blend) override;
 
     // Puts something in the player's inventory. False, with a message, if there is no room.
@@ -49,6 +51,7 @@ public:
         return reference;
     }
 
+    Settings settings;
     Input input; // this tick's controls
     World world;
     DayNight dayNight;

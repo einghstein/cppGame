@@ -17,6 +17,8 @@ Game::Game(unsigned seed, std::filesystem::path file)
       player(spawn<Player>(startPosition)),
       saveFile(std::move(file))
 {
+    if (!saveFile.empty())
+        settings.remember(saveFile.parent_path() / "settings.txt");
     if (!saveFile.empty() && std::filesystem::exists(saveFile))
     {
         SaveGame::read(*this, saveFile);
@@ -58,7 +60,7 @@ void Game::letTimePass(float seconds)
     const bool wasDark = dayNight.dark();
     dayNight.pass(seconds);
     if (dayNight.dark() && !wasDark)
-        hud.say("Night falls. Shades stay away from lamps.", 8);
+        hud.say(settings[Option::Danger] > 0 ? "Night falls. Shades stay away from lamps." : "Night falls.", 8);
     weather.pass(seconds);
     changeBlocks(seconds);
 }
@@ -120,15 +122,15 @@ void Game::populate(float nearest)
         if (std::count_if(entities.begin(), entities.end(), [&](const auto& entity) { return entity->kind == &kind; }) >= kind.howMany)
             continue;
 
-        if (kind.onlyInDark && !dayNight.dark())
+        if ((kind.onlyInDark && !dayNight.dark()) || (kind.dangerous && settings[Option::Danger] == 0))
             continue;
 
         // Try one random spot; if it is no good, there is always the next time.
         const Vec3 spot = player.position + directionFrom(randomBetween(0, 2 * Pi), 0) * randomBetween(std::min(nearest, kind.nearest), kind.farthest);
         const Vec3 place = world.standingPlace(spot);
         const Cell feet = cellAt(place);
-        const Block ground = world.get(feet + Cell{0, -1, 0});
-        if (std::find(kind.ground.begin(), kind.ground.end(), ground) == kind.ground.end() || world.get(feet) != Block::Air)
+        const Block here = world.get(feet), ground = here == Block::Air ? world.get(feet + Cell{0, -1, 0}) : here;
+        if (std::find(kind.ground.begin(), kind.ground.end(), ground) == kind.ground.end())
             continue;
         if (kind.onlyInDark && lightNear(feet.center(), 12))
             continue;
@@ -202,6 +204,7 @@ void Game::tick(const Input& newInput)
 void Game::draw(Scene& scene, float blend)
 {
     scene.time = time;
+    scene.volume = settings[Option::Volume] / 100;
     if (scene.tones.empty())
         for (int i = 0; i < int(Sound::Count); ++i)
             scene.tones.push_back(toneOf(Sound(i)));
@@ -212,5 +215,6 @@ void Game::draw(Scene& scene, float blend)
     world.draw(scene, player.position);
     for (const auto& entity : entities)
         entity->draw(scene, blend);
+    scene.camera.fov = settings[Option::ViewAngle];
     hud.draw(scene, *this);
 }

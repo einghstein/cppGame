@@ -5,7 +5,9 @@
 #include "content/Creatures.h"
 #include "content/Goals.h"
 #include "content/Crumbs.h"
+#include "content/Fish.h"
 #include "content/Shade.h"
+#include "content/Sheep.h"
 #include "content/Slime.h"
 #include "content/SlimeBall.h"
 #include <cstdio>
@@ -192,6 +194,31 @@ void upToTheSky()
     const Vec3 before = g.player.position;
     play(g, 1, {Controls::Forward});
     check(length(g.player.position - before) > 1.5f, "a tower up to the sky doesn't trap you where you wake up");
+}
+
+// Reaches a ledge and a wall in the same instant, or nearly so: from many places, in many directions.
+void ledges()
+{
+    Arena g;
+    for (int z = -6; z <= 0; ++z)
+        for (int y = -3; y < 0; ++y)
+            for (int x = 0; x <= 2; ++x)
+                g.put({x, y, z}, Block::Air);
+    for (int z = -6; z <= 0; ++z)
+        for (int y = -3; y <= 0; ++y)
+            g.put({-1, y, z}, Block::Stone);
+    int stuck = 0;
+    for (int i = 0; i < 1500; ++i)
+    {
+        g.placePlayer({0.4f + float(i % 30) * 0.02f, 0, 1.5f + float(i / 30) * 0.008f});
+        g.player.yaw = -0.3f - float(i % 7) * 0.1f;
+        for (int t = 0; t < 40; ++t)
+        {
+            play(g, AppGame::TickSeconds, {Controls::Forward});
+            stuck += g.world.overlapsSolid(g.player.bounds());
+        }
+    }
+    check(stuck == 0, "stepping off a ledge next to a wall never puts you inside it");
 }
 
 void digging()
@@ -636,6 +663,131 @@ void weather()
     check(wetHours > 1000 && wetHours < 4000, "it rains now and then, not all the time");
 }
 
+void settings()
+{
+    for (int i = 0; i < int(Option::Count); ++i)
+    {
+        const OptionType& type = typeOf(Option(i));
+        expect(type.low <= type.usual && type.usual <= type.high && type.step > 0 && type.low < type.high, std::string(type.name) + " has sensible limits");
+    }
+    const auto press = [](Game& g, Button button)
+    {
+        Input input;
+        input.justPressed[button.id] = true;
+        g.whilePaused(input);
+    };
+    const auto folder = std::filesystem::temp_directory_path() / ("cppGame-settings-" + std::to_string(std::random_device{}()));
+    {
+        Game g(5, folder / "5.world");
+        check(g.settings.selectedOption() == Option::MouseSpeed && g.settings[Option::MouseSpeed] == 100, "settings start with their usual values");
+        press(g, Controls::MenuMore);
+        press(g, Controls::MenuUp);
+        check(g.settings.selectedOption() == Option::Danger, "the list goes round");
+        press(g, Controls::MenuLess);
+        press(g, Controls::MenuLess);
+        check(g.settings[Option::Danger] == 0 && g.settings.describe(Option::Danger) == "off", "values stay within their limits");
+
+        const float yaw = g.player.yaw;
+        play(g, 0.02f, {}, 100);
+        check(std::abs(g.player.yaw - yaw - 110 * Controls::MouseSensitivity) < 1e-4f, "the mouse speed changes how fast you turn");
+        g.dayNight.setHour(0);
+        g.spawn<Shade>(g.player.position + Vec3{0, 0, 10});
+        play(g, 40);
+        check(std::none_of(g.entities.begin(), g.entities.end(), [](const auto& e) { return dynamic_cast<Shade*>(e.get()); }), "without danger there are no shades");
+    }
+    {
+        Game g(6, folder / "6.world");
+        check(g.settings[Option::MouseSpeed] == 110 && g.settings[Option::Danger] == 0, "settings are remembered, for every world");
+    }
+    std::ofstream(folder / "settings.txt") << "1e30 \"Volume\"\n40 \"Something old\"\nnan \"View angle\"\nrubbish";
+    Game g(6, folder / "6.world");
+    check(g.settings[Option::Volume] == 100 && g.settings[Option::ViewAngle] == 75, "a damaged settings file does no harm");
+    std::filesystem::remove_all(folder);
+}
+
+void doors()
+{
+    Arena g;
+    const Cell low{0, 0, -2}, high{0, 1, -2};
+    for (int y = 0; y < 3; ++y) // a wall with a doorway
+        for (int x = -28; x <= 28; ++x)
+            g.put({x, y, -2}, x == 0 && y < 2 ? Block::Door : Block::Bricks);
+    play(g, 1.5f, {Controls::Forward});
+    check(g.where().z > -1, "a closed door is in the way");
+    play(g, 0.02f, {Controls::Use});
+    check(g.at(low) == Block::OpenDoor && g.at(high) == Block::OpenDoor, "both halves open together");
+    play(g, 0.3f, {Controls::Forward});
+    check(g.where().z < -1.2f && g.where().z > -2.5f, "and let you in");
+    play(g, 0.02f);
+    check(!g.player.target || g.player.target->distance > 0, "standing in a doorway you can look out of it");
+    g.placePlayer({0.5f, 0, -1.5f});
+    g.player.pitch = -1.5f;
+    play(g, 0.02f);
+    const bool atDoor = g.player.target && g.player.target->cell == g.middle + low;
+    play(g, 0.02f, {Controls::Use});
+    check(atDoor && g.at(low) == Block::OpenDoor, "a door doesn't close on somebody");
+    g.player.pitch = 0;
+    play(g, 0.5f, {Controls::Forward});
+    g.player.yaw = Pi;
+    play(g, 0.02f, {Controls::Use});
+    check(g.at(low) == Block::Door && g.at(high) == Block::Door, "from the other side it closes again");
+}
+
+void animals()
+{
+    Arena g;
+    Sheep& sheep = g.spawn<Sheep>(g.middle.corner() + Vec3{0.5f, 0, -1.5f});
+    g.player.pitch = -0.4f;
+    play(g, 0.02f, {Controls::Break});
+    check(g.count(Block::Wool) == 2 && !sheep.gone, "hitting a sheep gives wool");
+    play(g, 2);
+    check(length(sheep.position - g.player.position) > 5, "and scares it away");
+    sheep.onHit(g);
+    check(g.count(Block::Wool) == 2, "a bare sheep has none");
+    float lowest = 1000;
+    for (int i = 0; i < 260; ++i)
+    {
+        play(g, 1);
+        lowest = std::min(lowest, sheep.position.y);
+    }
+    check(lowest > float(g.middle.y) - 0.1f, "sheep don't fall off edges");
+    sheep.onHit(g);
+    check(g.count(Block::Wool) == 4, "the wool grows back");
+
+    for (int z = 4; z <= 14; ++z) // a pond with a wall around it
+        for (int x = -6; x <= 6; ++x)
+            for (int y = 0; y < 3; ++y)
+                g.put({x, y, z}, x == -6 || x == 6 || z == 4 || z == 14 ? Block::Glass : Block::Water);
+    Fish& fish = g.spawn<Fish>(g.middle.corner() + Vec3{0.5f, 1, 9.5f});
+    g.placePlayer({0.5f, 0, -20.5f});
+    bool swims = true;
+    float way = 0;
+    for (int i = 0; i < 600; ++i)
+    {
+        const Vec3 before = fish.position;
+        play(g, 0.1f);
+        swims &= g.world.liquid(cellAt(fish.bounds().center()));
+        way += length(fish.position - before);
+    }
+    check(swims && way > 20, "fish swim around and stay in the water");
+    g.placePlayer(fish.position - g.middle.corner() + Vec3{1.5f, -1, 0});
+    play(g, 1);
+    check(length(fish.position - g.player.position) > 2, "they dart away from you");
+
+    fish.onHit(g);
+    check(fish.gone && g.count(Thing::Fish) == 1, "a fish can be caught");
+    g.player.inventory = {};
+    g.player.inventory.put(0, {Thing::Fish, 2});
+    g.placePlayer({0.5f, 0, -20.5f});
+    g.player.sinceHurt = 0;
+    g.player.health = 5;
+    play(g, 0.02f, {Controls::Place});
+    check(g.player.health == 8 && g.count(Thing::Fish) == 1, "eating one is healthy");
+    g.player.health = Player::MaxHealth;
+    play(g, 0.02f, {Controls::Place});
+    check(g.count(Thing::Fish) == 1, "but not needed when you are");
+}
+
 void slimes()
 {
     Arena g;
@@ -868,7 +1020,7 @@ void screen()
     check(shows("Esc", false), "the controls are shown at the start");
     play(g, 15);
     check(!shows("Esc", false) && !shows("Paused", false), "they disappear after a while");
-    check(shows("Paused", true) && shows("throw away", true), "the pause screen shows them again");
+    check(shows("Paused", true) && shows("throw away", true) && shows("Mouse speed", true), "the pause screen shows them again, and the settings");
     play(g, 0.02f, {Controls::DebugInfo});
     check(shows("fps", false), "F3 shows details");
     g.hud.say("one");
@@ -1164,7 +1316,7 @@ int main(int argc, char* argv[])
     const struct { const char* name; void (*run)(); } tests[] = {
         {"longWalk", longWalk}, {"farAway", farAway}, {"startingPlaces", startingPlaces}, {"savingAndLoading", savingAndLoading}, // the slow ones first
         {"walking", walking}, {"jumping", jumping}, {"walls", walls}, {"steps", steps}, {"falling", falling},
-        {"building", building}, {"upToTheSky", upToTheSky}, {"digging", digging}, {"bits", bits}, {"backpack", backpack}, {"goalsInOrder", goalsInOrder}, {"nature", nature}, {"bed", bed}, {"growing", growing}, {"weather", weather}, {"crafting", crafting},
+        {"building", building}, {"upToTheSky", upToTheSky}, {"ledges", ledges}, {"digging", digging}, {"bits", bits}, {"backpack", backpack}, {"goalsInOrder", goalsInOrder}, {"nature", nature}, {"settings", settings}, {"doors", doors}, {"animals", animals}, {"bed", bed}, {"growing", growing}, {"weather", weather}, {"crafting", crafting},
         {"health", health}, {"shades", shades}, {"sounds", sounds}, {"slimes", slimes}, {"slimeBalls", slimeBalls},
         {"blocksAndThings", blocksAndThings}, {"buildingsAndPlants", buildingsAndPlants}, {"everyRecipe", everyRecipe}, {"everyCreature", everyCreature},
         {"controls", controls}, {"screen", screen},

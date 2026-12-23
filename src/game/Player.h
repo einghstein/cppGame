@@ -28,7 +28,7 @@ public:
     float sinceHurt = 100; // seconds
 
 private:
-    void look(const Input& input);
+    void look(const Game& game);
     void move(const Input& input, float dt);
     void feelGround(Game& game, float dt);
     void useHands(Game& game, float dt);

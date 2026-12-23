@@ -41,7 +41,7 @@ void Shade::update(Game& game, float dt)
     untilTouch -= dt;
     untilHit -= dt;
     untilWhisper -= dt;
-    presence = approach(presence, game.dayNight.dark() ? 1 : 0, dt);
+    presence = approach(presence, game.dayNight.dark() && game.settings[Option::Danger] > 0 ? 1 : 0, dt);
     if (presence <= 0)
         gone = true;
 

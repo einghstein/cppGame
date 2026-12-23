@@ -13,11 +13,13 @@ bool has(const Game& game)
 constexpr Goal table[] = {
     {"Chop down a tree: gather 3 wood", has<Block::Wood, 3>},
     {"Press C and make stone bricks", has<Block::StoneBricks>},
+    {"Get wool from a sheep", has<Block::Wool>},
     {"Make a bed, place it and press E on it", [](const Game& game) { return std::hypot(game.home.x - game.startPosition.x, game.home.z - game.startPosition.z) > 0.1f; }},
     {"Hit a slime to get slime balls", has<Thing::SlimeBall>},
     {"Throw a slime ball with the right mouse button",
      [](const Game& game) { return std::any_of(game.entities.begin(), game.entities.end(), [](const auto& entity) { return dynamic_cast<const SlimeBall*>(entity.get()); }); }},
     {"Go for a swim", [](const Game& game) { return game.player.inWater; }},
+    {"Catch a fish", has<Thing::Fish>},
     {"Find a crystal in a cave, or win one from a shade at night", has<Block::Crystal>},
     {"Make jelly out of slime balls", has<Block::Jelly>},
     {"Place the jelly and jump onto it from high up", [](const Game& game) { return game.player.velocity.y > 9; }},
