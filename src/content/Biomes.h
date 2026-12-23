@@ -14,6 +14,7 @@ struct Biome
     float mountains;            // extra height where mountains rise
     float plantDensity;         // 0 = none, 1 = a plant on almost every free spot
     void (*plant)(Chunk&, Cell root, unsigned seed);
+    Sound byDay = Sound::Bird, atNight = Sound::Cricket; // heard now and then
 };
 
 std::span<const Biome> biomes();

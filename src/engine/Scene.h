@@ -67,6 +67,8 @@ struct Tone
     float from = 440, to = from; // pitch at the beginning and at the end, in Hz
     float noise = 0;             // 0 = a clear note, 1 = rustling
     float volume = 0.5f;         // 0..1
+    float swell = 0.004f;        // seconds until it is at its loudest, longer for wind
+    int times = 1;               // more than 1 repeats it, for chirping and jingling
 };
 
 struct Sky

@@ -111,9 +111,11 @@ void Player::move(const Input& input, float dt)
 void Player::useHands(Game& game, float dt)
 {
     const Input& input = game.input;
-    for (int slot = 0; slot < Inventory::SlotCount; ++slot)
-        if (input.pressed(Controls::hotbarSlot(slot)))
-            inventory.select(slot);
+    for (int place = 0; place < Inventory::RowLength; ++place)
+        if (input.pressed(Controls::hotbarSlot(place)))
+            inventory.selectInRow(place);
+    if (input.pressed(Controls::Backpack))
+        inventory.nextRow();
     if (input.pressed(Controls::Torch))
     {
         torchOn = !torchOn;
@@ -121,7 +123,7 @@ void Player::useHands(Game& game, float dt)
     }
     if (game.crafting.isOpen())
         return target.reset();
-    inventory.select(inventory.selectedSlot() - input.wheel);
+    inventory.selectInRow(inventory.selectedSlot() - inventory.rowStart() - input.wheel);
     if (discarding(input, Controls::Discard, dt))
         inventory.useSelected();
 
@@ -176,7 +178,7 @@ bool Player::placeSelectedBlock(Game& game)
     if (!target)
         return false;
     const Cell place = target->cell + target->normal;
-    if (game.world.solid(place))
+    if (game.world.solid(place) || place.y >= World::Height - 2) // there must be room to stand on top
         return false;
     for (const auto& entity : game.entities)
         if (entity->touchable && entity->bounds().overlaps(place))

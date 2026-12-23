@@ -11,11 +11,12 @@ std::vector<std::int16_t> samplesOf(const Tone& tone)
 {
     std::minstd_rand random;
     std::uniform_real_distribution<float> anything(-1, 1);
-    std::vector<std::int16_t> samples(std::size_t(tone.seconds * Rate));
+    const std::size_t length = std::size_t(tone.seconds * Rate); // of one repetition
+    std::vector<std::int16_t> samples(length * std::size_t(tone.times));
     float turn = 0, rustle = 0;
     for (std::size_t i = 0; i < samples.size(); ++i)
     {
-        const float progress = float(i) / float(samples.size());
+        const float progress = float(i % length) / float(length);
         const float step = 2 * Pi * mix(tone.from, tone.to, progress) / Rate;
         turn = std::remainder(turn + step, 2 * Pi);
         const float note = 0.8f * std::sin(turn) + 0.2f * std::sin(2 * turn);
@@ -25,7 +26,7 @@ std::vector<std::int16_t> samplesOf(const Tone& tone)
         rustle += (anything(random) - rustle) * sharpness;
         const float noise = rustle * 0.9f / std::sqrt(sharpness / (2 - sharpness));
 
-        const float fade = std::min(float(i) / (0.004f * Rate), 1.f) * (1 - progress) * (1 - progress);
+        const float fade = std::min(float(i % length) / (tone.swell * Rate), 1.f) * (1 - progress) * (1 - progress);
         samples[i] = std::int16_t(32767 * std::clamp(mix(note, noise, tone.noise) * fade * tone.volume, -1.f, 1.f));
     }
     return samples;

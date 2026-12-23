@@ -3,6 +3,7 @@
 #include "content/Controls.h"
 #include "game/Game.h"
 #include "content/Creatures.h"
+#include "content/Goals.h"
 #include "content/Crumbs.h"
 #include "content/Shade.h"
 #include "content/Slime.h"
@@ -167,6 +168,31 @@ void building()
     check(!g.world.overlapsSolid(g.player.bounds()), "blocks cannot be placed inside the player");
 }
 
+void upToTheSky()
+{
+    // Two towers next to each other. From one, build the other as high as the game allows, right where you wake up.
+    Arena g;
+    const Cell start = cellAt(g.startPosition), beside = start + Cell{0, 0, 2};
+    const int top = World::Height - 3;
+    for (int y = g.middle.y; y <= top; ++y)
+        for (const Cell tower : {start, beside})
+            g.world.set({tower.x, y, tower.z}, Block::Stone);
+    g.player.inventory = {};
+    g.player.inventory.put(0, {Block::Planks, 64});
+    g.player.respawnAt(g.world.standingPlace(beside.center()));
+    for (const float pitch : {-0.7f, -0.3f})
+    {
+        g.player.yaw = 0;
+        g.player.pitch = pitch;
+        play(g, 0.5f, {Controls::Place});
+        play(g, 0.1f);
+    }
+    play(g, 0.1f, {Controls::Respawn});
+    const Vec3 before = g.player.position;
+    play(g, 1, {Controls::Forward});
+    check(length(g.player.position - before) > 1.5f, "a tower up to the sky doesn't trap you where you wake up");
+}
+
 void digging()
 {
     Arena g;
@@ -188,8 +214,8 @@ void digging()
     play(g, 0.05f, {Controls::Break});
     check(g.at(wall) == Block::Air && g.count(Block::Stone) == 0, "a full inventory doesn't stop you from digging");
 
+    g.player.inventory = {};
     g.player.inventory.put(0, {Block::Stone, 40});
-    g.player.inventory.select(0);
     play(g, 0.1f, {Controls::Discard});
     check(g.count(Block::Stone) == 39, "tapping the throw away key throws away one");
     play(g, 3, {Controls::Discard});
@@ -391,9 +417,95 @@ void sounds()
     for (int i = 0; i < int(Sound::Count); ++i)
     {
         const Tone& tone = toneOf(Sound(i));
-        expect(tone.seconds > 0 && tone.seconds < 5 && tone.from >= 20 && tone.to >= 20 && tone.from < 15000 && tone.to < 15000 && tone.noise >= 0 && tone.noise <= 1 && tone.volume > 0 && tone.volume <= 1,
+        expect(tone.seconds > 0 && tone.seconds < 5 && tone.from >= 20 && tone.to >= 20 && tone.from < 15000 && tone.to < 15000 && tone.noise >= 0 && tone.noise <= 1 && tone.volume > 0 && tone.volume <= 1 && tone.times >= 1 && tone.swell > 0 && tone.swell < tone.seconds && tone.seconds * float(tone.times) < 5,
                "sound number " + std::to_string(i) + " can be heard");
     }
+}
+
+void backpack()
+{
+    Arena g;
+    Inventory& inventory = g.player.inventory;
+    inventory = {};
+    bool allFit = true;
+    for (int id = 1; id <= Inventory::RowLength + 3; ++id)
+        allFit &= inventory.add(Block(id));
+    check(allFit && inventory.stacks()[Inventory::RowLength].item == Block(Inventory::RowLength + 1), "when the first row is full, things go into the next one");
+
+    play(g, 0.02f, {Controls::hotbarSlot(2)});
+    play(g, 0.02f, {Controls::Backpack});
+    check(inventory.selectedItem() == Block(Inventory::RowLength + 3), "Tab brings the next row into your hands");
+    play(g, 0.02f, {Controls::hotbarSlot(0)});
+    check(inventory.selectedItem() == Block(Inventory::RowLength + 1), "the number keys choose from the row in use");
+    Input input;
+    input.wheel = 1;
+    g.tick(input);
+    check(inventory.selectedSlot() == 2 * Inventory::RowLength - 1, "the wheel stays in that row");
+    inventory.add(Block::Mirror);
+    check(inventory.stacks()[std::size_t(inventory.rowStart() + 3)].item == Block::Mirror, "new things go into the row in use if there is room");
+    for (int row = 1; row < Inventory::Rows; ++row)
+        play(g, 0.02f, {Controls::Backpack});
+    check(inventory.rowStart() == 0, "after the last row comes the first again");
+}
+
+void goalsInOrder()
+{
+    std::set<std::string> texts;
+    Game untouched(7);
+    untouched.goal = int(goals().size());
+    play(untouched, 1);
+    for (const Goal& goal : goals())
+    {
+        expect(goal.text && texts.insert(goal.text).second, "every goal has its own text");
+        expect(!goal.reached(untouched), std::string("\"") + goal.text + "\" is not reached before you do anything");
+    }
+    check(true, std::to_string(goals().size()) + " goals looked at");
+
+    Arena g;
+    const auto shows = [&](const std::string& text)
+    {
+        Scene scene;
+        g.draw(scene, 0);
+        return std::any_of(scene.hud.begin(), scene.hud.end(), [&](const HudItem& item) { return item.text.find(text) != std::string::npos; });
+    };
+    play(g, 15);
+    check(g.goal == 0 && shows(goals()[0].text), "the first goal is shown");
+    g.give(Block::Wood, 3);
+    play(g, 0.1f);
+    check(g.goal == 1 && shows("Done: ") && shows(std::string("Goal: ") + goals()[1].text), "reaching it brings the next one");
+    g.goal = int(goals().size());
+    play(g, 8);
+    check(!shows("Goal: "), "after the last one there are none");
+}
+
+void nature()
+{
+    const auto heard = [](Game& g, float seconds)
+    {
+        std::set<int> sounds;
+        for (float t = 0; t < seconds; ++t)
+        {
+            play(g, 1);
+            Scene scene;
+            g.draw(scene, 0);
+            for (const Scene::Noise& noise : scene.sounds)
+                sounds.insert(noise.tone);
+        }
+        return sounds;
+    };
+    Game g(21);
+    const Biome& here = *g.world.generator.groundAt(cellAt(g.player.position).x, cellAt(g.player.position).z).biome;
+    g.dayNight.setHour(10);
+    const auto day = heard(g, 25);
+    g.dayNight.setHour(20);
+    const auto night = heard(g, 25);
+    check(day.contains(int(here.byDay)) && night.contains(int(here.atNight)), std::string("the ") + here.name + " sounds different by day and at night");
+
+    Arena deep;
+    deep.placePlayer({0.5f, 8.f - float(deep.middle.y), 0.5f});
+    deep.world.set(cellAt(deep.player.position), Block::Air);
+    deep.world.set(cellAt(deep.player.position) + Cell{0, 1, 0}, Block::Air);
+    check(heard(deep, 25).contains(int(Sound::Drip)), "deep down you hear drops falling");
 }
 
 void slimes()
@@ -606,8 +718,8 @@ void everyCreature()
 void controls()
 {
     std::set<int> used{int(Key::Escape), int(Key::F5), int(Key::F6), int(Key::F7), int(Key::F8), int(Key::F11)};
-    for (int slot = 0; slot < Inventory::SlotCount; ++slot)
-        used.insert(Controls::hotbarSlot(slot).id);
+    for (int place = 0; place < Inventory::RowLength; ++place)
+        used.insert(Controls::hotbarSlot(place).id);
     for (const Control& control : Controls::all)
         expect(used.insert(control.button.id).second, std::string(control.key) + " does only one thing");
     check(true, std::to_string(std::size(Controls::all)) + " controls looked at");
@@ -631,6 +743,12 @@ void screen()
     check(shows("Paused", true) && shows("throw away", true), "the pause screen shows them again");
     play(g, 0.02f, {Controls::DebugInfo});
     check(shows("fps", false), "F3 shows details");
+    g.hud.say("one");
+    g.hud.say("two");
+    g.hud.say("one");
+    check(shows("one", false) && shows("two", false), "messages don't push each other away");
+    play(g, 2.5f);
+    check(!shows("one", false), "and disappear again");
     const auto shapes = [&]
     {
         Scene scene;
@@ -809,6 +927,7 @@ void savingAndLoading()
         g.player.inventory.put(8, {Block::Crystal, 7});
         g.player.inventory.select(8);
         g.player.health = 6.5f;
+        g.goal = 3;
         g.dayNight.setHour(21.5f);
         check(g.save(), "a game can be saved");
     }
@@ -816,7 +935,7 @@ void savingAndLoading()
     {
         Game g(5, file);
         const Player& p = g.player;
-        check(length(p.position - far) < 0.001f && p.yaw == 1.25f && p.pitch == -0.5f && p.torchOn && p.health == 6.5f, "the player is back in the same spot, looking the same way");
+        check(length(p.position - far) < 0.001f && p.yaw == 1.25f && p.pitch == -0.5f && p.torchOn && p.health == 6.5f && g.goal == 3, "the player is back in the same spot, looking the same way");
         check(p.inventory.selectedItem() == Block::Crystal && p.inventory.stacks()[8].count == 7 && p.inventory.stacks()[7].item == Thing::SlimeBall && p.inventory.stacks()[0].count == 64, "the inventory is back");
         check(std::abs(g.dayNight.hour() - 21.5f) < 0.001f, "the time of day is back");
         check(g.world.get(nearFar) == Block::Mirror, "blocks placed nearby are back");
@@ -915,7 +1034,7 @@ int main(int argc, char* argv[])
     const struct { const char* name; void (*run)(); } tests[] = {
         {"longWalk", longWalk}, {"farAway", farAway}, {"startingPlaces", startingPlaces}, {"savingAndLoading", savingAndLoading}, // the slow ones first
         {"walking", walking}, {"jumping", jumping}, {"walls", walls}, {"steps", steps}, {"falling", falling},
-        {"building", building}, {"digging", digging}, {"bits", bits}, {"crafting", crafting},
+        {"building", building}, {"upToTheSky", upToTheSky}, {"digging", digging}, {"bits", bits}, {"backpack", backpack}, {"goalsInOrder", goalsInOrder}, {"nature", nature}, {"crafting", crafting},
         {"health", health}, {"shades", shades}, {"sounds", sounds}, {"slimes", slimes}, {"slimeBalls", slimeBalls},
         {"blocksAndThings", blocksAndThings}, {"buildingsAndPlants", buildingsAndPlants}, {"everyRecipe", everyRecipe}, {"everyCreature", everyCreature},
         {"controls", controls}, {"screen", screen},

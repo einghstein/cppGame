@@ -23,6 +23,7 @@ inline constexpr Control Sprint{Key::LShift, "Shift", "run"};
 inline constexpr Control Break{Mouse::Left, "Left click", "break a block, hit a creature"};
 inline constexpr Control Place{Mouse::Right, "Right click", "place a block, use what you hold"};
 inline constexpr Control Use{Key::E, "E", "switch a lamp on or off"};
+inline constexpr Control Backpack{Key::Tab, "Tab", "next row of your backpack"};
 inline constexpr Control Discard{Key::Q, "Q", "throw away what you hold, hold for more"};
 
 inline constexpr Control Craft{Key::C, "C", "make things"};
@@ -32,10 +33,10 @@ inline constexpr Control SkipTime{Key::T, "T", "hold to skip time"};
 inline constexpr Control DebugInfo{Key::F3, "F3", "show details"};
 
 inline constexpr Control all[] = {
-    Forward, Left, Back, Right, Jump, Sprint, Break, Place, Use, Discard, Craft, Torch, Respawn, SkipTime, DebugInfo,
+    Forward, Left, Back, Right, Jump, Sprint, Break, Place, Use, Backpack, Discard, Craft, Torch, Respawn, SkipTime, DebugInfo,
 };
 
-inline Button hotbarSlot(int slot) { return Key(int(Key::Num1) + slot); } // keys 1..9, 0
+inline Button hotbarSlot(int place) { return Key(int(Key::Num1) + place); } // keys 1..9, 0
 
 inline constexpr float MouseSensitivity = 0.0022f; // radians per pixel
 }

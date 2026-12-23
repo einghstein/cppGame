@@ -3,8 +3,9 @@
 bool Inventory::add(Item item, int count)
 {
     for (const bool wantEmptySlot : {false, true}) // first top up a slot that already has this item
-        for (Stack& stack : slots)
-            if (wantEmptySlot ? stack.count == 0 : stack.count > 0 && stack.item == item)
+        for (int i = 0; i < SlotCount; ++i)
+            if (Stack& stack = slots[std::size_t((rowStart() + i) % SlotCount)]; // starting with the row in use
+                wantEmptySlot ? stack.count == 0 : stack.count > 0 && stack.item == item)
             {
                 stack = {item, stack.count + count};
                 return true;

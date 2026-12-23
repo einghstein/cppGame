@@ -52,15 +52,19 @@ public:
     Player& player;
     Crafting crafting;
     Hud hud;
+    int goal = 0; // the current one of goals(), or their number if all are reached
 
 private:
     void goToStart();
     void startSaving();
     bool finishSaving();
-    void populate(float minDistance); // keeps creatures around, wherever the player goes
+    void populate(float nearest = INFINITY); // keeps creatures around, wherever the player goes
+    void checkGoal();
+    void makeNature(float dt); // birds, wind and so on
 
     std::vector<Scene::Noise> sounds; // since the last picture
     float time = 0;
+    float untilNature = 5; // seconds
     std::filesystem::path saveFile;
     float sinceSave = 0;      // seconds
     std::future<bool> saving; // set while a save is being written in the background

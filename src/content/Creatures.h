@@ -13,6 +13,7 @@ struct CreatureKind
     int howMany;                // of them live around the player
     std::vector<Block> ground;  // what they can appear on
     bool onlyInDark = false;    // at night, away from lamps
+    float nearest = 50, farthest = 90; // how far from the player they appear
 };
 
 std::span<const CreatureKind> creatures();

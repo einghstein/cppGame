@@ -1,11 +1,13 @@
 #include "Hud.h"
 #include "Game.h"
 #include "content/Controls.h"
+#include "content/Goals.h"
 #include <cstdio>
 
 namespace
 {
 constexpr float SlotSize = 52, SlotGap = 6;
+constexpr float RowWidth = Inventory::RowLength * (SlotSize + SlotGap) - SlotGap;
 
 // Controls the engine or the inventory take care of, listed after the ones in Controls.h.
 constexpr struct { const char *key, *does; } moreControls[] = {
@@ -34,17 +36,18 @@ void drawCrosshair(Scene& scene)
 
 void drawHotbar(Scene& scene, const Inventory& inventory)
 {
-    const float left = (scene.screenWidth - Inventory::SlotCount * (SlotSize + SlotGap) + SlotGap) / 2;
+    const float left = (scene.screenWidth - RowWidth) / 2;
     const float top = scene.screenHeight - SlotSize - 16;
-    for (int i = 0; i < Inventory::SlotCount; ++i)
+    for (int i = 0; i < Inventory::RowLength; ++i)
     {
         const float x = left + float(i) * (SlotSize + SlotGap);
-        const bool selected = i == inventory.selectedSlot();
+        const int slot = inventory.rowStart() + i;
+        const bool selected = slot == inventory.selectedSlot();
         if (selected)
             scene.rect(x - 3, top - 3, SlotSize + 6, SlotSize + 6, {255, 255, 255, 220});
         scene.rect(x, top, SlotSize, SlotSize, {20, 24, 30, std::uint8_t(selected ? 255 : 150)});
 
-        const Stack& stack = inventory.stacks()[std::size_t(i)];
+        const Stack& stack = inventory.stacks()[std::size_t(slot)];
         if (stack.count == 0)
             continue;
         const float edge = stack.item.isBlock() ? 9 : 15; // things are drawn smaller than blocks
@@ -55,11 +58,34 @@ void drawHotbar(Scene& scene, const Inventory& inventory)
         scene.text(left, top - 28, 17, typeOf(held).name);
 }
 
+// The rows that are not in use, small, in the order in which Tab brings them. Empty ones are left out.
+void drawBackpack(Scene& scene, const Inventory& inventory)
+{
+    constexpr float Size = 20, Gap = 4;
+    const float left = (scene.screenWidth - Inventory::RowLength * (Size + Gap) + Gap) / 2;
+    float top = scene.screenHeight - SlotSize - 16 - 36 - Size;
+    for (int row = 1; row < Inventory::Rows; ++row)
+    {
+        const int start = (inventory.rowStart() + row * Inventory::RowLength) % Inventory::SlotCount;
+        const auto first = inventory.stacks().begin() + start;
+        if (std::all_of(first, first + Inventory::RowLength, [](const Stack& stack) { return stack.count == 0; }))
+            continue;
+        for (int i = 0; i < Inventory::RowLength; ++i)
+        {
+            const float x = left + float(i) * (Size + Gap);
+            scene.rect(x, top, Size, Size, {20, 24, 30, 130});
+            if (first[i].count > 0)
+                scene.rect(x + 4, top + 4, Size - 8, Size - 8, toScreen(typeOf(first[i].item).color));
+        }
+        top -= Size + Gap;
+    }
+}
+
 // Little squares on the right above the slots, one for each point of health.
 void drawHealth(Scene& scene, const Player& player)
 {
     constexpr float Size = 14, Gap = 4;
-    const float right = (scene.screenWidth + Inventory::SlotCount * (SlotSize + SlotGap) - SlotGap) / 2;
+    const float right = (scene.screenWidth + RowWidth) / 2;
     const float top = scene.screenHeight - SlotSize - 16 - Size - 10;
     for (int i = 0; i < int(Player::MaxHealth); ++i)
     {
@@ -127,7 +153,12 @@ void drawDetails(Scene& scene, const Game& game)
     scene.text(16, 14, 16, text);
 }
 
-void drawPauseScreen(Scene& scene, unsigned seed)
+std::string goalOf(const Game& game)
+{
+    return game.goal < int(goals().size()) ? std::string("Goal: ") + goals()[std::size_t(game.goal)].text : "";
+}
+
+void drawPauseScreen(Scene& scene, const Game& game)
 {
     constexpr float KeyColumn = 150, Top = 74, Bottom = 40; // the space taken by the title and the last line
     constexpr float Lines = float(std::size(Controls::all) + std::size(moreControls));
@@ -148,22 +179,31 @@ void drawPauseScreen(Scene& scene, unsigned seed)
         line(control.key, control.does);
     for (const auto& [key, does] : moreControls)
         line(key, does);
-    scene.text(left, y + 12, 15, "World " + std::to_string(seed), {255, 255, 255, 150});
+    scene.text(left, y + 12, 15, "World " + std::to_string(game.world.generator.seed) + "    " + goalOf(game), {255, 255, 255, 190});
 }
 }
 
 void Hud::update(const Game& game, float dt)
 {
     hintTime -= dt;
-    messageTime -= dt;
+    goalTime -= dt;
+    if (game.goal != shownGoal)
+        goalTime = 30;
+    shownGoal = game.goal;
+    for (Message& message : messages)
+        message.timeLeft -= dt;
+    std::erase_if(messages, [](const Message& message) { return message.timeLeft <= 0; });
     if (game.input.pressed(Controls::DebugInfo))
         showDetails = !showDetails;
 }
 
 void Hud::say(std::string text, float seconds)
 {
-    message = std::move(text);
-    messageTime = seconds;
+    constexpr std::size_t Most = 4;
+    std::erase_if(messages, [&](const Message& message) { return message.text == text; }); // not the same one twice
+    if (messages.size() >= Most)
+        messages.erase(messages.begin());
+    messages.push_back({std::move(text), seconds});
 }
 
 // To show something new, write a function like the ones above and call it here.
@@ -171,10 +211,11 @@ void Hud::draw(Scene& scene, const Game& game) const
 {
     drawHealth(scene, game.player);
     drawHotbar(scene, game.player.inventory);
-    if (messageTime > 0)
-        scene.text(16, scene.screenHeight - 136, 17, message, fading(messageTime));
+    drawBackpack(scene, game.player.inventory);
+    for (std::size_t i = 0; i < messages.size(); ++i)
+        scene.text(16, scene.screenHeight - 160 - 24 * float(messages.size() - 1 - i), 17, messages[i].text, fading(messages[i].timeLeft));
     if (scene.paused)
-        return drawPauseScreen(scene, game.world.generator.seed);
+        return drawPauseScreen(scene, game);
 
     if (game.crafting.isOpen())
         drawCrafting(scene, game);
@@ -184,4 +225,6 @@ void Hud::draw(Scene& scene, const Game& game) const
         drawDetails(scene, game);
     else if (hintTime > 0)
         drawHint(scene, fading(hintTime));
+    else if (goalTime > 0)
+        scene.text(16, 14, 17, goalOf(game), fading(goalTime));
 }

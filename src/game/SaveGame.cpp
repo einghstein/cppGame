@@ -1,5 +1,6 @@
 #include "SaveGame.h"
 #include "Game.h"
+#include "content/Goals.h"
 #include <fstream>
 #include <iomanip>
 #include <sstream>
@@ -43,6 +44,16 @@ const Saved table[] = {
     {"health",
      [](std::ostream& out, const Game& game) { out << game.player.health; },
      [](std::istream& in, Game& game) { in >> game.player.health; }},
+    {"reached", // the last goal, by its text, so that goals can be added and moved
+     [](std::ostream& out, const Game& game) { out << std::quoted(game.goal > 0 ? goals()[std::size_t(game.goal - 1)].text : ""); },
+     [](std::istream& in, Game& game)
+     {
+         std::string text;
+         in >> std::quoted(text);
+         for (std::size_t i = 0; i < goals().size(); ++i)
+             if (text == goals()[i].text)
+                 game.goal = int(i) + 1;
+     }},
     {"torch",
      [](std::ostream& out, const Game& game) { out << game.player.torchOn; },
      [](std::istream& in, Game& game) { in >> game.player.torchOn; }},

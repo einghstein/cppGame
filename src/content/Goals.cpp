@@ -1,0 +1,28 @@
+#include "Goals.h"
+#include "SlimeBall.h"
+#include "game/Game.h"
+
+namespace
+{
+template <auto Item, int Count = 1>
+bool has(const Game& game)
+{
+    return game.player.inventory.count(Item) >= Count;
+}
+
+constexpr Goal table[] = {
+    {"Chop down a tree: gather 3 wood", has<Block::Wood, 3>},
+    {"Press C and make stone bricks", has<Block::StoneBricks>},
+    {"Hit a slime to get slime balls", has<Thing::SlimeBall>},
+    {"Throw a slime ball with the right mouse button",
+     [](const Game& game) { return std::any_of(game.entities.begin(), game.entities.end(), [](const auto& entity) { return dynamic_cast<const SlimeBall*>(entity.get()); }); }},
+    {"Go for a swim", [](const Game& game) { return game.player.inWater; }},
+    {"Find a crystal in a cave, or win one from a shade at night", has<Block::Crystal>},
+    {"Make jelly out of slime balls", has<Block::Jelly>},
+    {"Place the jelly and jump onto it from high up", [](const Game& game) { return game.player.velocity.y > 9; }},
+    {"Climb a mountain, 80 blocks high", [](const Game& game) { return game.player.position.y >= 80 && game.player.onGround; }},
+    {"Walk 1000 blocks away from where you started", [](const Game& game) { return length(game.player.position - game.startPosition) > 1000; }},
+};
+}
+
+std::span<const Goal> goals() { return table; }

@@ -2,6 +2,7 @@
 #include "SaveGame.h"
 #include "content/Controls.h"
 #include "content/Creatures.h"
+#include "content/Goals.h"
 
 namespace
 {
@@ -79,7 +80,8 @@ bool Game::finishSaving()
     return saved;
 }
 
-void Game::populate(float minDistance)
+// They appear as far away as their kind wants, or a bit closer while the game starts.
+void Game::populate(float nearest)
 {
     for (const CreatureKind& kind : creatures())
     {
@@ -90,7 +92,7 @@ void Game::populate(float minDistance)
             continue;
 
         // Try one random spot; if it is no good, there is always the next time.
-        const Vec3 spot = player.position + directionFrom(randomBetween(0, 2 * Pi), 0) * randomBetween(minDistance, 90);
+        const Vec3 spot = player.position + directionFrom(randomBetween(0, 2 * Pi), 0) * randomBetween(std::min(nearest, kind.nearest), kind.farthest);
         const Vec3 place = world.standingPlace(spot);
         const Cell feet = cellAt(place);
         const Block ground = world.get(feet + Cell{0, -1, 0});
@@ -101,6 +103,28 @@ void Game::populate(float minDistance)
         entities.push_back(kind.make(place));
         entities.back()->kind = &kind;
     }
+}
+
+void Game::checkGoal()
+{
+    if (goal >= int(goals().size()) || !goals()[std::size_t(goal)].reached(*this))
+        return;
+    hud.say(std::string("Done: ") + goals()[std::size_t(goal)].text, 6);
+    sound(Sound::Reached, player.position);
+    ++goal;
+}
+
+void Game::makeNature(float dt)
+{
+    untilNature -= dt;
+    if (untilNature > 0)
+        return;
+    untilNature = randomBetween(3, 10);
+    const Cell feet = cellAt(player.position);
+    const auto ground = world.generator.groundAt(feet.x, feet.z);
+    const bool deepDown = feet.y < ground.height - 6;
+    const Vec3 somewhere = player.position + directionFrom(randomBetween(0, 2 * Pi), 0.4f) * randomBetween(5, 15);
+    sound(deepDown ? Sound::Drip : dayNight.dark() ? ground.biome->atNight : ground.biome->byDay, somewhere);
 }
 
 bool Game::give(Item item, int count)
@@ -133,7 +157,9 @@ void Game::tick(const Input& newInput)
     }
     std::erase_if(entities, [](const auto& entity) { return entity->gone; });
     world.follow(player.position);
-    populate(50);
+    populate();
+    checkGoal();
+    makeNature(TickSeconds);
     hud.update(*this, TickSeconds);
 
     sinceSave += TickSeconds;

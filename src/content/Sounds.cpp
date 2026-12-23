@@ -14,8 +14,13 @@ constexpr SoundType table[] = {
     {Sound::Click, {.seconds = 0.05f, .from = 1500, .to = 1000, .noise = 0.3f, .volume = 0.3f}},
     {Sound::Craft, {.seconds = 0.2f, .from = 440, .to = 880, .volume = 0.3f}},
     {Sound::Hurt, {.seconds = 0.3f, .from = 330, .to = 110, .noise = 0.25f, .volume = 0.6f}},
-    {Sound::Whisper, {.seconds = 1.2f, .from = 260, .to = 520, .noise = 0.95f, .volume = 0.5f}},
+    {Sound::Whisper, {.seconds = 1.2f, .from = 260, .to = 520, .noise = 0.95f, .volume = 0.7f, .swell = 0.25f}},
     {Sound::Vanish, {.seconds = 0.9f, .from = 700, .to = 60, .noise = 0.5f, .volume = 0.6f}},
+    {Sound::Reached, {.seconds = 0.16f, .from = 520, .to = 1040, .volume = 0.35f, .times = 3}},
+    {Sound::Bird, {.seconds = 0.13f, .from = 2300, .to = 3300, .volume = 0.3f, .times = 3}},
+    {Sound::Cricket, {.seconds = 0.045f, .from = 4300, .to = 4100, .noise = 0.1f, .volume = 0.2f, .times = 9}},
+    {Sound::Wind, {.seconds = 3, .from = 260, .to = 420, .noise = 1, .volume = 0.9f, .swell = 1.2f}},
+    {Sound::Drip, {.seconds = 0.12f, .from = 900, .to = 1500, .volume = 0.35f}},
 };
 static_assert(describesEvery<Sound>(table), "every Sound needs exactly one entry in this table");
 }
