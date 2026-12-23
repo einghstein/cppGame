@@ -11,7 +11,7 @@ enum class Block : std::uint8_t; // see Blocks.h
 // table in Items.cpp.
 enum class Thing : std::uint8_t
 {
-    SlimeBall,
+    SlimeBall, Seeds,
     Count
 };
 

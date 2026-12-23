@@ -30,6 +30,8 @@ public:
     bool solid(Cell cell) const { return typeOf(get(cell)).solid; }
     bool liquid(Cell cell) const { return typeOf(get(cell)).liquid; }
 
+    bool changed(Cell cell) const { return loaded(cell) && slots[slotIndex(cell)].edited; } // by the player, somewhere in that chunk
+
     bool overlapsSolid(const Box& box) const;
     int groundHeight(int x, int z) const; // y of the first free spot above the highest solid block
     Vec3 standingPlace(Vec3 near) const;  // on top of everything in that column

@@ -3,13 +3,18 @@
 namespace
 {
 constexpr float SecondsPerDay = 12 * 60;
-constexpr float SkipSpeed = 60; // while the skip key is held
 }
 
-void DayNight::update(float dt, bool skipping)
+void DayNight::pass(float seconds)
 {
-    time += dt / SecondsPerDay * (skipping ? SkipSpeed : 1);
+    time += seconds / SecondsPerDay;
     time -= std::floor(time);
+}
+
+float DayNight::secondsUntil(float hour) const
+{
+    const float days = hour / 24 - time;
+    return (days - std::floor(days)) * SecondsPerDay;
 }
 
 void DayNight::draw(Scene& scene) const

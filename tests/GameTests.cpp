@@ -63,6 +63,7 @@ struct Arena : Game
             for (int x = -28; x <= 28; ++x)
                 for (int y = -1; y < World::Height - middle.y; ++y)
                     put({x, y, z}, y < 0 ? Block::Stone : Block::Air);
+        home = middle.corner() + Vec3{0.5f, 0, 0.5f};
         placePlayer({0.5f, 0, 0.5f});
         play(*this, 0.1f);
         std::erase_if(entities, [&](const auto& e) { return e.get() != &player; });
@@ -172,7 +173,7 @@ void upToTheSky()
 {
     // Two towers next to each other. From one, build the other as high as the game allows, right where you wake up.
     Arena g;
-    const Cell start = cellAt(g.startPosition), beside = start + Cell{0, 0, 2};
+    const Cell start = cellAt(g.home), beside = start + Cell{0, 0, 2};
     const int top = World::Height - 3;
     for (int y = g.middle.y; y <= top; ++y)
         for (const Cell tower : {start, beside})
@@ -309,7 +310,7 @@ void health()
     g.player.sinceHurt = 100;
     g.player.hurt(g, 100);
     play(g, 0.5f);
-    check(length(g.player.position - g.startPosition) < 0.1f && g.player.health == Player::MaxHealth && g.count(Block::Mirror) >= 3, "running out of health brings you back to the start, with everything you had");
+    check(length(g.player.position - g.home) < 0.1f && g.player.health == Player::MaxHealth && g.count(Block::Mirror) >= 3, "running out of health brings you back home, with everything you had");
     check(std::abs(g.dayNight.hour() - 7) < 0.1f, "and it is morning");
 }
 
@@ -506,6 +507,133 @@ void nature()
     deep.world.set(cellAt(deep.player.position), Block::Air);
     deep.world.set(cellAt(deep.player.position) + Cell{0, 1, 0}, Block::Air);
     check(heard(deep, 25).contains(int(Sound::Drip)), "deep down you hear drops falling");
+}
+
+void bed()
+{
+    Arena g;
+    for (const Cell cell : {Cell{5, 3, 5}, Cell{5, 3, 4}, Cell{5, 3, 6}}) // a roof
+        g.put(cell, Block::Planks);
+    g.put({5, 0, 4}, Block::Bed);
+    g.placePlayer({5.5f, 0, 5.9f});
+    g.player.yaw = 0;
+    g.player.pitch = -0.6f;
+    const auto pressUse = [&] { play(g, 0.1f); play(g, 0.02f, {Controls::Use}); };
+
+    g.dayNight.setHour(14);
+    pressUse();
+    check(g.dayNight.hour() < 14.5f && length(g.home - g.player.position) < 0.1f, "by day a bed only becomes your home");
+    g.placePlayer({-10.5f, 0, 9.5f});
+    play(g, 0.1f, {Controls::Respawn});
+    play(g, 0.3f);
+    check(std::abs(g.where().x - 5.5f) < 0.1f && std::abs(g.where().z - 5.9f) < 0.1f && g.where().y < 0.1f, "going home leads to the bed, not onto the roof above it");
+
+    g.player.yaw = 0;
+    g.player.pitch = -0.6f;
+    g.player.health = 4;
+    g.dayNight.setHour(22);
+    g.spawn<Shade>(g.middle.corner() + Vec3{5.5f, 1, 13.5f});
+    pressUse();
+    check(g.dayNight.dark(), "nobody sleeps next to a shade");
+    g.put({3, 0, 6}, Block::Lamp);
+    pressUse();
+    check(std::abs(g.dayNight.hour() - 7) < 0.1f && g.player.health == Player::MaxHealth, "next to a lamp you sleep until the morning and wake up healthy");
+
+    g.world.remove(cellAt(g.home) + Cell{0, -1, 0});
+    play(g, 0.1f, {Controls::Respawn});
+    play(g, 0.5f);
+    check(!g.world.overlapsSolid(g.player.bounds()), "a home that was dug away is no trap");
+}
+
+void growing()
+{
+    Arena g;
+    const Cell spot{0, -1, -2}, covered{8, -1, 8}, beside{-8, -1, -8};
+    g.put(spot, Block::Dirt);
+    g.player.inventory = {};
+    g.player.inventory.put(0, {Thing::Seeds, 5});
+    g.player.pitch = -0.8f;
+    play(g, 0.05f, {Controls::Place});
+    check(g.at(spot) == Block::SeededSoil && g.count(Thing::Seeds) == 4, "seeds go into the ground");
+    g.player.pitch = 0;
+    play(g, 0.05f, {Controls::Place});
+    check(g.count(Thing::Seeds) == 4, "and nowhere else");
+
+    g.put(covered, Block::SeededSoil);
+    g.put(covered + Cell{0, 5, 0}, Block::Glass);
+    g.put(beside, Block::Dirt);
+    g.put(beside + Cell{1, 0, 0}, Block::Grass);
+    g.placePlayer({0.5f, 0, -1.5f}); // on top of the seeds
+    g.letTimePass(900);
+    check(g.at(spot) == Block::SeededSoil && !g.world.overlapsSolid(g.player.bounds()), "nothing grows into the player");
+    g.placePlayer({10.5f, 0, 0.5f});
+    g.letTimePass(900);
+    check(g.at(spot + Cell{0, 1, 0}) == Block::Wood && g.at(spot + Cell{0, 3, 0}) == Block::Wood, "a tree grows after a while");
+    check(g.at(covered) == Block::SeededSoil && g.at(covered + Cell{0, 1, 0}) == Block::Air, "but not under a roof");
+    check(g.at(beside) == Block::Grass, "grass spreads over dirt");
+
+    Game untouched(3);
+    untouched.letTimePass(3600);
+    check(untouched.world.editedLand().empty(), "untouched land stays as it was made");
+
+    g.player.inventory = {};
+    g.placePlayer({0.5f, 0, 10.5f});
+    for (int i = 0; i < 100; ++i)
+    {
+        g.put({0, 1, 6}, Block::Leaves);
+        play(g, 0.02f);
+        play(g, 0.02f, {Controls::Break});
+        play(g, 0.25f);
+    }
+    check(g.count(Block::Leaves) == 100 && g.count(Thing::Seeds) > 5 && g.count(Thing::Seeds) < 50, "leaves sometimes give seeds");
+}
+
+void weather()
+{
+    const auto standIn = [](Game& g, const std::string& biome)
+    {
+        for (int r = 0; r < 6000; r += 40)
+            for (float a = 0; a < 6.2f; a += 0.4f)
+            {
+                const Vec3 place = g.startPosition + directionFrom(a, 0) * float(r);
+                if (const auto ground = g.world.generator.groundAt(int(place.x), int(place.z)); ground.biome->name == biome && ground.height > 36)
+                {
+                    g.world.loadAround(place);
+                    g.player.respawnAt(g.world.standingPlace(place));
+                    return true;
+                }
+            }
+        return false;
+    };
+    Arena g;
+    g.dayNight.setHour(12);
+    Scene dry, wet;
+    g.draw(dry, 0);
+    g.weather.set(true, 1000);
+    play(g, 12);
+    g.draw(wet, 0);
+    const bool heard = std::any_of(wet.sounds.begin(), wet.sounds.end(), [](const Scene::Noise& noise) { return noise.tone == int(Sound::Rain); });
+    check(dry.sky.rain == 0 && wet.sky.rain == 1 && wet.sky.snow == 0 && length(wet.sky.sunColor) < length(dry.sky.sunColor) * 0.5f && heard, "when it rains the sky turns grey and you hear it");
+
+    check(standIn(g, "Snowfield"), "there is a snowfield");
+    play(g, 12);
+    Scene cold;
+    g.draw(cold, 0);
+    check(cold.sky.snow == 1 && cold.sky.rain == 0, "where it is cold it snows");
+    check(standIn(g, "Desert"), "there is a desert");
+    play(g, 12);
+    Scene desert;
+    g.draw(desert, 0);
+    check(desert.sky.snow == 0 && desert.sky.rain == 0, "in the desert it stays dry");
+
+    Weather alone;
+    int wetHours = 0;
+    for (int i = 0; i < 10000; ++i)
+    {
+        alone.pass(30);
+        wetHours += alone.wet();
+    }
+    check(wetHours > 1000 && wetHours < 4000, "it rains now and then, not all the time");
 }
 
 void slimes()
@@ -815,7 +943,7 @@ void startingPlaces()
     {
         Game g(seed);
         play(g, 0.5f);
-        const bool ok = g.player.onGround && !g.player.inWater && !g.world.overlapsSolid(g.player.bounds()) && std::abs(g.player.position.y - g.startPosition.y) < 0.1f;
+        const bool ok = g.player.onGround && !g.player.inWater && !g.world.overlapsSolid(g.player.bounds()) && length(g.player.position - g.home) < 0.1f;
         if (!ok)
             std::printf("      bad start with seed %u at %.1f %.1f %.1f\n", seed, double(g.player.position.x), double(g.player.position.y), double(g.player.position.z));
         good &= ok;
@@ -928,6 +1056,8 @@ void savingAndLoading()
         g.player.inventory.select(8);
         g.player.health = 6.5f;
         g.goal = 3;
+        g.home = g.player.position + Vec3{3, 0, 0};
+        g.weather.set(true, 77);
         g.dayNight.setHour(21.5f);
         check(g.save(), "a game can be saved");
     }
@@ -935,7 +1065,7 @@ void savingAndLoading()
     {
         Game g(5, file);
         const Player& p = g.player;
-        check(length(p.position - far) < 0.001f && p.yaw == 1.25f && p.pitch == -0.5f && p.torchOn && p.health == 6.5f && g.goal == 3, "the player is back in the same spot, looking the same way");
+        check(length(p.position - far) < 0.001f && p.yaw == 1.25f && p.pitch == -0.5f && p.torchOn && p.health == 6.5f && g.goal == 3 && g.weather.wet() && std::abs(g.home.x - p.position.x) < 4, "the player is back in the same spot, looking the same way");
         check(p.inventory.selectedItem() == Block::Crystal && p.inventory.stacks()[8].count == 7 && p.inventory.stacks()[7].item == Thing::SlimeBall && p.inventory.stacks()[0].count == 64, "the inventory is back");
         check(std::abs(g.dayNight.hour() - 21.5f) < 0.001f, "the time of day is back");
         check(g.world.get(nearFar) == Block::Mirror, "blocks placed nearby are back");
@@ -1034,7 +1164,7 @@ int main(int argc, char* argv[])
     const struct { const char* name; void (*run)(); } tests[] = {
         {"longWalk", longWalk}, {"farAway", farAway}, {"startingPlaces", startingPlaces}, {"savingAndLoading", savingAndLoading}, // the slow ones first
         {"walking", walking}, {"jumping", jumping}, {"walls", walls}, {"steps", steps}, {"falling", falling},
-        {"building", building}, {"upToTheSky", upToTheSky}, {"digging", digging}, {"bits", bits}, {"backpack", backpack}, {"goalsInOrder", goalsInOrder}, {"nature", nature}, {"crafting", crafting},
+        {"building", building}, {"upToTheSky", upToTheSky}, {"digging", digging}, {"bits", bits}, {"backpack", backpack}, {"goalsInOrder", goalsInOrder}, {"nature", nature}, {"bed", bed}, {"growing", growing}, {"weather", weather}, {"crafting", crafting},
         {"health", health}, {"shades", shades}, {"sounds", sounds}, {"slimes", slimes}, {"slimeBalls", slimeBalls},
         {"blocksAndThings", blocksAndThings}, {"buildingsAndPlants", buildingsAndPlants}, {"everyRecipe", everyRecipe}, {"everyCreature", everyCreature},
         {"controls", controls}, {"screen", screen},

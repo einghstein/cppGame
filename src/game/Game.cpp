@@ -7,11 +7,13 @@
 namespace
 {
 constexpr float AutosaveSeconds = 60;
+constexpr float SkipSpeed = 60; // how much faster time passes while the skip key is held
 }
 
 Game::Game(unsigned seed, std::filesystem::path file)
     : world(seed),
-      startPosition(world.generator.startPosition().center()),
+      startPosition(world.generator.startPosition().center() - Vec3{0, 0.5f, 0}),
+      home(startPosition),
       player(spawn<Player>(startPosition)),
       saveFile(std::move(file))
 {
@@ -23,25 +25,55 @@ Game::Game(unsigned seed, std::filesystem::path file)
             player.respawnAt(world.standingPlace(player.position));
     }
     else
-        goToStart();
+    {
+        goHome();
+        home = player.position; // a cave may have opened under the usual place
+    }
 
     for (int i = 0; i < 40; ++i)
         populate(15);
 }
 
-void Game::goToStart()
+void Game::goHome()
 {
-    world.loadAround(startPosition);
-    startPosition = world.standingPlace(startPosition);
-    player.respawnAt(startPosition);
+    world.loadAround(home);
+    player.respawnAt(home);
+    Box under = player.bounds();
+    under.min.y -= 0.1f;
+    if (world.overlapsSolid(player.bounds()) || !world.overlapsSolid(under)) // built over, or dug away
+        player.respawnAt(world.standingPlace(home));
 }
 
 void Game::faint()
 {
-    goToStart();
+    goHome();
     player.health = Player::MaxHealth;
     dayNight.setHour(7);
-    hud.say("You fainted. You wake up where you started, the next morning.", 8);
+    hud.blink();
+    hud.say("You fainted. You wake up at home, the next morning.", 8);
+}
+
+void Game::letTimePass(float seconds)
+{
+    const bool wasDark = dayNight.dark();
+    dayNight.pass(seconds);
+    if (dayNight.dark() && !wasDark)
+        hud.say("Night falls. Shades stay away from lamps.", 8);
+    weather.pass(seconds);
+    changeBlocks(seconds);
+}
+
+// Looks at random blocks around the player, so often that each one gets its turn about once a minute.
+// Untouched land stays as it was made, so it doesn't have to be saved.
+void Game::changeBlocks(float seconds)
+{
+    constexpr float Reach = 32, Up = 16, PerSecond = 4 * Reach * Reach * 2 * Up / 60;
+    for (blocksToVisit += seconds * PerSecond; blocksToVisit >= 1; --blocksToVisit)
+    {
+        const Cell cell = cellAt(player.position + Vec3{randomBetween(-Reach, Reach), randomBetween(-Up, Up), randomBetween(-Reach, Reach)});
+        if (const auto change = typeOf(world.get(cell)).asTimePasses; change && world.changed(cell))
+            change(*this, cell);
+    }
 }
 
 std::optional<Vec3> Game::lightNear(Vec3 place, float radius) const
@@ -139,12 +171,10 @@ void Game::tick(const Input& newInput)
 {
     input = newInput;
     time += TickSeconds;
-    const bool wasDark = dayNight.dark();
-    dayNight.update(TickSeconds, input.down(Controls::SkipTime));
-    if (dayNight.dark() && !wasDark)
-        hud.say("Night falls. Shades stay away from lamps.", 8);
+    letTimePass(TickSeconds * (input.down(Controls::SkipTime) ? SkipSpeed : 1));
+    weather.update(*this, TickSeconds);
     if (input.pressed(Controls::Respawn))
-        goToStart();
+        goHome();
     crafting.update(*this, TickSeconds);
 
     // By index, because update() may spawn new entities.
@@ -178,6 +208,7 @@ void Game::draw(Scene& scene, float blend)
     std::swap(scene.sounds, sounds);
     sounds.clear();
     dayNight.draw(scene);
+    weather.draw(scene);
     world.draw(scene, player.position);
     for (const auto& entity : entities)
         entity->draw(scene, blend);

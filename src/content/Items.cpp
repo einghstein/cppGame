@@ -24,8 +24,24 @@ bool throwIt(Game& game)
     return true;
 }
 
+// Puts seeds into the ground we look at.
+bool sow(Game& game)
+{
+    const auto& target = game.player.target;
+    if (!target || target->normal.y != 1)
+        return false;
+    const Block ground = game.world.get(target->cell);
+    const Biome& biome = *game.world.generator.groundAt(target->cell.x, target->cell.z).biome;
+    if (ground != Block::Dirt && ground != Block::Grass && ground != biome.surface && ground != biome.below)
+        return false;
+    game.world.set(target->cell, Block::SeededSoil);
+    game.sound(Sound::Soft, target->cell.center());
+    return true;
+}
+
 constexpr ItemType table[] = {
     {.id = Thing::SlimeBall, .name = "Slime ball", .color = SlimeBall::Color, .onUse = throwIt<SlimeBall>},
+    {.id = Thing::Seeds, .name = "Seeds", .color = {0.42f, 0.55f, 0.10f}, .onUse = sow},
 };
 static_assert(describesEvery<Thing>(table), "every Thing needs exactly one entry in this table");
 

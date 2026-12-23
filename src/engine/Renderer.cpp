@@ -337,6 +337,9 @@ void Renderer::draw(const Scene& scene, int windowWidth, int windowHeight)
     set(traceProgram, "uZenith", scene.sky.zenith);
     set(traceProgram, "uHorizon", scene.sky.horizon);
     set(traceProgram, "uStars", scene.sky.stars);
+    set(traceProgram, "uClouds", scene.sky.clouds);
+    set(traceProgram, "uRain", scene.sky.rain);
+    set(traceProgram, "uSnow", scene.sky.snow);
     fillScreen();
 
     begin(accumulateProgram, {history[now]},

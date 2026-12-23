@@ -20,6 +20,7 @@ constexpr SoundType table[] = {
     {Sound::Bird, {.seconds = 0.13f, .from = 2300, .to = 3300, .volume = 0.3f, .times = 3}},
     {Sound::Cricket, {.seconds = 0.045f, .from = 4300, .to = 4100, .noise = 0.1f, .volume = 0.2f, .times = 9}},
     {Sound::Wind, {.seconds = 3, .from = 260, .to = 420, .noise = 1, .volume = 0.9f, .swell = 1.2f}},
+    {Sound::Rain, {.seconds = 1.8f, .from = 3200, .to = 2600, .noise = 1, .volume = 0.4f, .swell = 0.5f}},
     {Sound::Drip, {.seconds = 0.12f, .from = 900, .to = 1500, .volume = 0.35f}},
 };
 static_assert(describesEvery<Sound>(table), "every Sound needs exactly one entry in this table");

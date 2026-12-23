@@ -8,7 +8,7 @@ enum class Block : std::uint8_t
 {
     Air, Bedrock, Stone, Dirt, Grass, Sand, Snow, Wood, Leaves, Planks, Bricks, Glass, Water,
     Lamp, LampOff, Mirror, AutumnLeaves, PineLeaves, Cactus, Crystal,
-    StoneBricks, Jelly,
+    StoneBricks, Jelly, Bed, SeededSoil,
     Count
 };
 
@@ -21,10 +21,12 @@ struct BlockType
     bool liquid = false;
     bool breakable = true;
     Item drops = {};                             // what you get for breaking it; nothing given = the block itself
+    Item sometimes = {};                         // what you also get now and then
     Sound sound = Sound::Stone;                  // of walking on it, placing it and breaking it
     float bounce = 0;                            // 0..1 how much of a fall it throws back
     char letter = 0;                             // stands for this block in Blueprints.cpp
     void (*onUse)(Game&, Cell) = nullptr;        // what happens when the player presses Use on it
+    void (*asTimePasses)(Game&, Cell) = nullptr; // called about once a minute, in land the player has changed
 };
 
 const BlockType& typeOf(Block block);

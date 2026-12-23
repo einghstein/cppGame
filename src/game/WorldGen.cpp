@@ -236,6 +236,10 @@ Cell WorldGen::startPosition() const
             for (int rx = -ring; rx <= ring; ++rx)
                 if (std::max(std::abs(rx), std::abs(rz)) == ring)
                     if (const auto site = siteIn(rx, rz); site && site->blueprint == &Blueprints::Cabin)
-                        return site->corner + Cell{site->blueprint->width() / 2, 1, site->blueprint->depth() + Yard + 4};
+                    {
+                        Cell place = site->corner + Cell{site->blueprint->width() / 2, 0, site->blueprint->depth() + Yard + 4};
+                        place.y = groundAt(place.x, place.z).height;
+                        return place;
+                    }
     return {0, groundAt(0, 0).height, 0};
 }

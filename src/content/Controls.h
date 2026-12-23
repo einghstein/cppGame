@@ -22,13 +22,13 @@ inline constexpr Control Sprint{Key::LShift, "Shift", "run"};
 
 inline constexpr Control Break{Mouse::Left, "Left click", "break a block, hit a creature"};
 inline constexpr Control Place{Mouse::Right, "Right click", "place a block, use what you hold"};
-inline constexpr Control Use{Key::E, "E", "switch a lamp on or off"};
+inline constexpr Control Use{Key::E, "E", "switch a lamp, sleep in a bed"};
 inline constexpr Control Backpack{Key::Tab, "Tab", "next row of your backpack"};
 inline constexpr Control Discard{Key::Q, "Q", "throw away what you hold, hold for more"};
 
 inline constexpr Control Craft{Key::C, "C", "make things"};
 inline constexpr Control Torch{Key::F, "F", "torch"};
-inline constexpr Control Respawn{Key::R, "R", "back to the start"};
+inline constexpr Control Respawn{Key::R, "R", "back home"};
 inline constexpr Control SkipTime{Key::T, "T", "hold to skip time"};
 inline constexpr Control DebugInfo{Key::F3, "F3", "show details"};
 

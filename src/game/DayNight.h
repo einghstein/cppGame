@@ -5,11 +5,12 @@
 class DayNight
 {
 public:
-    void update(float dt, bool skipping);
+    void pass(float seconds);
     void draw(Scene& scene) const;
 
     float hour() const { return time * 24; }
     bool dark() const { return hour() < 5.5f || hour() > 19; }
+    float secondsUntil(float hour) const;
     void setHour(float hour) { time = hour / 24; }
 
 private:

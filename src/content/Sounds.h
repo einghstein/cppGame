@@ -8,7 +8,7 @@ enum class Sound : std::uint8_t
 {
     Stone, Soft, Wood, Glass,                 // what blocks are made of, see `sound` in Blocks.cpp
     Squish, Splash, Throw, Click, Craft, Hurt, Whisper, Vanish, Reached,
-    Bird, Cricket, Wind, Drip,                // heard around you, see Biomes.cpp
+    Bird, Cricket, Wind, Drip, Rain,                // heard around you, see Biomes.cpp
     Count
 };
 

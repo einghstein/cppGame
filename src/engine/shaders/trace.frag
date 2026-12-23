@@ -19,7 +19,7 @@ layout(std430, binding = 3) readonly buffer Lights { Light lights[]; };
 
 uniform usampler3D uBlocks, uBricks; // the grid, and which 8x8x8 chunks of it contain anything
 uniform int uObjectCount, uLightCount, uFrame;
-uniform float uTime, uStars;
+uniform float uTime, uStars, uClouds, uRain, uSnow;
 uniform vec3 uSunDirection, uSunColor, uZenith, uHorizon;
 uniform ivec3 uHighlight;
 uniform ivec3 uOrigin; // world position of the grid's corner. All positions in here count from that corner.
@@ -173,7 +173,7 @@ vec3 sky(vec3 dir)
         vec2 p = (uEye.xz + vec2(uOrigin.xz) + dir.xz / dir.y * 160.0) * 0.008 + uTime * 0.004;
         float cloud = noise(p) * 0.55 + noise(p * 2.3 + 5.0) * 0.3 + noise(p * 5.1) * 0.15;
         vec3 lit = uHorizon * 0.6 + uSunColor * 0.25;
-        color = mix(color, lit, 0.85 * smoothstep(0.52, 0.72, cloud) * smoothstep(0.01, 0.25, dir.y));
+        color = mix(color, lit, mix(0.85, 0.6, uClouds) * smoothstep(0.52 - 0.5 * uClouds, 0.72 - 0.1 * uClouds, cloud) * smoothstep(0.01, 0.25, dir.y));
     }
     return color;
 }
@@ -259,6 +259,43 @@ vec3 reflection(vec3 from, vec3 dir)
     return mix(color * (light + looks[hit.look].color.a), skyGlow(dir), haze(hit.t));
 }
 
+// How much rain or snow covers what lies `dist` away. The air is divided into thin columns, in each of
+// which everything falls along one line. The ray is checked against that line in every column it passes.
+float falling(vec3 from, vec3 dir, float dist)
+{
+    const float Column = 0.6, Reach = 16.0;
+    bool snow = uSnow > uRain;
+    float amount = max(uRain, uSnow), size = snow ? 0.018 : 0.005, streak = snow ? 0.036 : 0.45, gap = snow ? 1.1 : 2.6, speed = snow ? 1.3 : 15.0;
+    vec2 start = from.xz + vec2(uOrigin.xz & 1023), along = dir.xz + 1e-5;
+    vec2 cell = floor(start / Column), forward = sign(along), inverse = 1.0 / along;
+    float end = min(dist, Reach), covered = 0.0;
+    for (int i = 0; i < 48; ++i)
+    {
+        float chance = hash(vec3(cell, 1)), side = hash(vec3(cell, 2)), phase = hash(vec3(cell, 3));
+        vec2 line = (cell + 0.25 + 0.5 * vec2(side, phase)) * Column;
+        if (snow)
+            line += 0.12 * vec2(sin(uTime * 0.9 + side * 40.0), cos(uTime * 0.7 + phase * 40.0));
+        float t = dot(line - start, along) / dot(along, along); // where the ray comes closest
+        float halfPixel = t * uLens.y / float(uSize.y), width = max(size, halfPixel);
+        if (chance < amount && t > 1.0 && t < end && length(start + along * t - line) < width)
+        {
+            float height = from.y + float(uOrigin.y) + dir.y * t;
+            if (fract((height + uTime * speed) / gap + phase) * gap < max(streak, 2.0 * halfPixel))
+            {
+                Hit roof = Hit(Far, vec3(0), Nothing, ivec3(-1));
+                traceBlocks(from + dir * t, vec3(0, 1, 0), 0, false, roof);
+                if (roof.look == Nothing)
+                    covered = 1.0 - (1.0 - covered) * (1.0 - (snow ? 0.9 : 0.35) * size / width * min(t - 1.0, 1.0) * (1.0 - t / Reach));
+            }
+        }
+        vec2 exits = ((cell + max(forward, 0.0)) * Column - start) * inverse;
+        if (min(exits.x, exits.y) > end)
+            break;
+        cell += exits.x < exits.y ? vec2(forward.x, 0) : vec2(0, forward.y);
+    }
+    return covered;
+}
+
 float fresnel(float base, vec3 dir, vec3 normal)
 {
     return base + (1.0 - base) * pow(1.0 - clamp(-dot(dir, normal), 0.0, 1.0), 5.0);
@@ -324,10 +361,13 @@ void main()
         from = p - hit.normal * 1e-3;
     }
 
+    float drops = uRain + uSnow > 0.0 ? falling(uEye, cameraRay(uView, gl_FragCoord.xy), hit.look == Nothing ? Far : dist) : 0.0;
+    vec3 dropColor = mix(uHorizon, vec3(dot(uHorizon, vec3(0.33))), 0.5) * (uSnow > uRain ? 1.5 : 1.1) + 0.01;
+
     if (hit.look <= 0)
     {
         outAlbedo = outLight = vec4(0);
-        outSharp = vec4(sharp, 1);
+        outSharp = vec4(mix(sharp, dropColor, drops), 1);
         outSurface = vec4(0, 0, 0, -1);
         return;
     }
@@ -366,8 +406,8 @@ void main()
         light += surfaceColor(other, q, 100.0) * (sunlight(away, other.normal) + lamplight(away, other.normal) + uZenith * 0.06);
     }
 
-    outAlbedo = vec4(passes * color, 1);
+    outAlbedo = vec4(passes * color * (1.0 - drops), 1);
     outLight = vec4(light, 1);
-    outSharp = vec4(sharp, 1);
+    outSharp = vec4(mix(sharp, dropColor, drops), 1);
     outSurface = vec4(hit.normal, dist);
 }

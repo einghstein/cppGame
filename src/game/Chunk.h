@@ -22,6 +22,16 @@ struct Chunk
         if (contains(c))
             blocks[index(c)] = block;
     }
+    std::vector<Cell> used() const // everything that is not air
+    {
+        std::vector<Cell> cells;
+        for (int z = 0; z < Size; ++z)
+            for (int y = 0; y < Height; ++y)
+                for (int x = 0; x < Size; ++x)
+                    if (const Cell cell = corner + Cell{x, y, z}; get(cell) != Block::Air)
+                        cells.push_back(cell);
+        return cells;
+    }
 
 private:
     std::size_t index(Cell c) const

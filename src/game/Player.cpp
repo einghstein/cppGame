@@ -15,6 +15,7 @@ constexpr float SafeLanding = 15.5f;  // speed of falling 4 blocks
 constexpr float LandingDamage = 0.6f; // for each m/s above that
 constexpr float HurtPause = 0.7f;     // nothing can hurt you again this soon
 constexpr float RecoverAfter = 6, RecoverSpeed = 0.4f; // seconds, health per second
+constexpr float SometimesChance = 0.2f; // of getting BlockType::sometimes
 constexpr float StepLength = 1.65f;    // metres
 }
 
@@ -171,6 +172,8 @@ void Player::hit(Game& game)
     game.sound(type.sound, target->cell.center());
     game.spawn<Crumbs>(target->cell, type.look);
     game.give(type.drops ? type.drops : type.id);
+    if (type.sometimes && randomBetween(0, 1) < SometimesChance)
+        game.give(type.sometimes);
 }
 
 bool Player::placeSelectedBlock(Game& game)

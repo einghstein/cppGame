@@ -185,6 +185,7 @@ void drawPauseScreen(Scene& scene, const Game& game)
 
 void Hud::update(const Game& game, float dt)
 {
+    eyesClosed = approach(eyesClosed, 0, dt / 2);
     hintTime -= dt;
     goalTime -= dt;
     if (game.goal != shownGoal)
@@ -209,6 +210,8 @@ void Hud::say(std::string text, float seconds)
 // To show something new, write a function like the ones above and call it here.
 void Hud::draw(Scene& scene, const Game& game) const
 {
+    if (eyesClosed > 0)
+        scene.rect(0, 0, scene.screenWidth, scene.screenHeight, {0, 0, 0, std::uint8_t(255 * smoothstep(0, 0.7f, eyesClosed))});
     drawHealth(scene, game.player);
     drawHotbar(scene, game.player.inventory);
     drawBackpack(scene, game.player.inventory);

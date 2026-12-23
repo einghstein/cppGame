@@ -4,6 +4,7 @@
 #include "Hud.h"
 #include "Player.h"
 #include "Random.h"
+#include "Weather.h"
 #include "World.h"
 #include "engine/App.h"
 #include <filesystem>
@@ -34,6 +35,10 @@ public:
 
     void faint(); // the player ran out of health
 
+    // Everything that happens by itself: the sun moves, the weather changes, plants grow. Normally
+    // a tick at a time, or a whole night at once when the player sleeps.
+    void letTimePass(float seconds);
+
     // Creates anything derived from Entity:  game.spawn<Slime>(position);
     template <class T, class... Args>
     T& spawn(Args&&... args)
@@ -47,15 +52,18 @@ public:
     Input input; // this tick's controls
     World world;
     DayNight dayNight;
+    Weather weather;
     std::vector<std::unique_ptr<Entity>> entities; // everything alive, including the player
-    Vec3 startPosition;
+    const Vec3 startPosition;
+    Vec3 home; // where the player wakes up; changed by sleeping in a bed
     Player& player;
     Crafting crafting;
     Hud hud;
     int goal = 0; // the current one of goals(), or their number if all are reached
 
 private:
-    void goToStart();
+    void goHome();
+    void changeBlocks(float seconds); // calls BlockType::asTimePasses here and there
     void startSaving();
     bool finishSaving();
     void populate(float nearest = INFINITY); // keeps creatures around, wherever the player goes
@@ -65,6 +73,7 @@ private:
     std::vector<Scene::Noise> sounds; // since the last picture
     float time = 0;
     float untilNature = 5; // seconds
+    float blocksToVisit = 0;
     std::filesystem::path saveFile;
     float sinceSave = 0;      // seconds
     std::future<bool> saving; // set while a save is being written in the background

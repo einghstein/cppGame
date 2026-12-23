@@ -77,6 +77,8 @@ struct Sky
     Vec3 zenith{0.2f, 0.4f, 0.8f}, horizon{0.6f, 0.75f, 0.9f};
     float stars = 0;
     float exposure = 1;
+    float clouds = 0;         // 0 = a few .. 1 = everywhere
+    float rain = 0, snow = 0; // how much is falling, 0..1. Never under a roof
 };
 
 struct Camera

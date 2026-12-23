@@ -41,6 +41,18 @@ const Saved table[] = {
          in >> place.x >> place.y >> place.z >> game.player.yaw >> game.player.pitch;
          game.player.respawnAt(place);
      }},
+    {"home",
+     [](std::ostream& out, const Game& game) { out << game.home.x << ' ' << game.home.y << ' ' << game.home.z; },
+     [](std::istream& in, Game& game) { in >> game.home.x >> game.home.y >> game.home.z; }},
+    {"weather",
+     [](std::ostream& out, const Game& game) { out << game.weather.wet() << ' ' << game.weather.untilChange(); },
+     [](std::istream& in, Game& game)
+     {
+         bool wet = false;
+         float seconds = 0;
+         in >> wet >> seconds;
+         game.weather.set(wet, seconds);
+     }},
     {"health",
      [](std::ostream& out, const Game& game) { out << game.player.health; },
      [](std::istream& in, Game& game) { in >> game.player.health; }},
