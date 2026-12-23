@@ -1,12 +1,12 @@
 #include "Inventory.h"
 
-bool Inventory::add(Block block, int count)
+bool Inventory::add(Item item, int count)
 {
-    for (const bool wantEmptySlot : {false, true}) // first top up a slot that already has this block
-        for (Item& item : slots)
-            if (wantEmptySlot ? item.count == 0 : item.count > 0 && item.block == block)
+    for (const bool wantEmptySlot : {false, true}) // first top up a slot that already has this item
+        for (Stack& stack : slots)
+            if (wantEmptySlot ? stack.count == 0 : stack.count > 0 && stack.item == item)
             {
-                item = {block, item.count + count};
+                stack = {item, stack.count + count};
                 return true;
             }
     return false;

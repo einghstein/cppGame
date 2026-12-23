@@ -1,5 +1,5 @@
 #include "Plants.h"
-#include "Noise.h"
+#include "game/Noise.h"
 
 namespace
 {

@@ -1,7 +1,6 @@
 #pragma once
+#include "Items.h"
 #include "engine/Scene.h"
-
-class Game;
 
 // To add a block: add its name here and describe it in the table in Blocks.cpp. That's all.
 enum class Block : std::uint8_t
@@ -19,7 +18,8 @@ struct BlockType
     bool solid = true;
     bool liquid = false;
     bool breakable = true;
-    Block drops = Block::Air;                    // what you get for breaking it; Air = the block itself
+    Item drops = {};                             // what you get for breaking it; nothing given = the block itself
+    char letter = 0;                             // stands for this block in Blueprints.cpp
     void (*onUse)(Game&, Cell) = nullptr;        // what happens when the player presses Use on it
 };
 

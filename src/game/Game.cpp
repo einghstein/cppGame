@@ -1,8 +1,7 @@
 #include "Game.h"
-#include "Controls.h"
 #include "SaveGame.h"
-#include "Slime.h"
-#include "WorldGen.h"
+#include "content/Controls.h"
+#include "content/Creatures.h"
 
 namespace
 {
@@ -65,18 +64,29 @@ bool Game::finishSaving()
 
 void Game::populate(float minDistance)
 {
-    constexpr int WantedCreatures = 14;
-    const auto isCreature = [](const auto& entity) { return entity->leaveDistance > 0; };
-    if (std::count_if(entities.begin(), entities.end(), isCreature) >= WantedCreatures)
-        return;
+    for (const CreatureKind& kind : creatures())
+    {
+        if (std::count_if(entities.begin(), entities.end(), [&](const auto& entity) { return entity->kind == &kind; }) >= kind.howMany)
+            continue;
 
-    // Try one random spot; if it is no good, there is always the next time.
-    const Vec3 spot = player.position + directionFrom(randomBetween(0, 2 * Pi), 0) * randomBetween(minDistance, 90);
-    const Vec3 place = world.standingPlace(spot);
-    const Cell feet = cellAt(place);
-    const Block ground = world.get(feet + Cell{0, -1, 0});
-    if ((ground == Block::Grass || ground == Block::Snow || ground == Block::Sand) && world.get(feet) == Block::Air)
-        spawn<Slime>(place);
+        // Try one random spot; if it is no good, there is always the next time.
+        const Vec3 spot = player.position + directionFrom(randomBetween(0, 2 * Pi), 0) * randomBetween(minDistance, 90);
+        const Vec3 place = world.standingPlace(spot);
+        const Cell feet = cellAt(place);
+        const Block ground = world.get(feet + Cell{0, -1, 0});
+        if (std::find(kind.ground.begin(), kind.ground.end(), ground) == kind.ground.end() || world.get(feet) != Block::Air)
+            continue;
+        entities.push_back(kind.make(place));
+        entities.back()->kind = &kind;
+    }
+}
+
+bool Game::give(Item item, int count)
+{
+    if (player.inventory.add(item, count))
+        return true;
+    hud.say(std::string("No room for ") + typeOf(item).name);
+    return false;
 }
 
 void Game::tick(const Input& newInput)

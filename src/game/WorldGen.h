@@ -1,6 +1,6 @@
 #pragma once
-#include "Biomes.h"
-#include "Blueprints.h"
+#include "content/Biomes.h"
+#include "content/Blueprints.h"
 #include <optional>
 
 // Decides what the untouched world looks like. Everything follows from the seed and the position,

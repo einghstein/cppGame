@@ -99,7 +99,7 @@ void traceBlocks(vec3 from, vec3 dir, int medium, bool onlyOpaque, inout Hit hit
     }
 }
 
-void traceShapes(vec3 from, vec3 dir, bool fromCamera, inout Hit hit)
+void traceShapes(vec3 from, vec3 dir, bool onlyOpaque, bool fromCamera, inout Hit hit)
 {
     for (int o = 0; o < uObjectCount; ++o)
     {
@@ -111,6 +111,7 @@ void traceShapes(vec3 from, vec3 dir, bool fromCamera, inout Hit hit)
         for (int i = object.info.x; i < object.info.y; ++i)
         {
             Shape shape = shapes[i];
+            if (onlyOpaque && looks[shape.info.x].color.a > 0.0) continue; // light passes through what glows
             mat3 turn = mat3(shape.center.w, 0, shape.halfSize.w, 0, 1, 0, -shape.halfSize.w, 0, shape.center.w);
             vec3 p = (from - shape.center.xyz) * turn / shape.halfSize.xyz;
             vec3 d = dir * turn / shape.halfSize.xyz + 1e-7;
@@ -140,7 +141,7 @@ Hit trace(vec3 from, vec3 dir, float reach, int medium, bool onlyOpaque, bool fr
 {
     Hit hit = Hit(reach, vec3(0), Nothing, ivec3(-1));
     traceBlocks(from, dir, medium, onlyOpaque, hit);
-    traceShapes(from, dir, fromCamera, hit);
+    traceShapes(from, dir, onlyOpaque, fromCamera, hit);
     return hit;
 }
 
@@ -338,7 +339,8 @@ void main()
     if (hit.cell == uHighlight && uHighlight.x >= 0) // outline of the block being looked at
     {
         vec3 edge = 0.5 - abs(fract(p - hit.normal * 0.5) - 0.5) + abs(hit.normal);
-        if (min(min(edge.x, edge.y), edge.z) < 0.02)
+        float onePixel = dist * 2.0 * uLens.y / float(uSize.y) / max(-dot(dir, hit.normal), 0.15);
+        if (min(min(edge.x, edge.y), edge.z) < max(0.02, onePixel))
             sharp += passes * (0.12 + 0.5 * uZenith); // glows a little so it shows in the dark
     }
     if (look.top.a > 0.0)

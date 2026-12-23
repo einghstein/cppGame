@@ -10,6 +10,7 @@ struct Box
     {
         return min.x < c.x + 1 && max.x > c.x && min.y < c.y + 1 && max.y > c.y && min.z < c.z + 1 && max.z > c.z;
     }
+    float hitBy(Vec3 from, Vec3 direction) const; // how far a ray flies before it enters; INFINITY if it misses
 };
 
 // The blocks and every question the game asks about them. The world is endless: only the land around
@@ -24,6 +25,7 @@ public:
 
     Block get(Cell cell) const;   // Bedrock where nothing is loaded, so nothing can fall out of the world
     void set(Cell cell, Block block);
+    void remove(Cell cell); // leaves air, or water if that runs in from a neighbour
     bool solid(Cell cell) const { return typeOf(get(cell)).solid; }
     bool liquid(Cell cell) const { return typeOf(get(cell)).liquid; }
 
@@ -31,7 +33,7 @@ public:
     int groundHeight(int x, int z) const; // y of the first free spot above the highest solid block
     Vec3 standingPlace(Vec3 near) const;  // on top of everything in that column
 
-    struct Target { Cell cell, normal; }; // normal points out of the face that was hit
+    struct Target { Cell cell, normal; float distance; }; // normal points out of the face that was hit
     std::optional<Target> raycast(Vec3 from, Vec3 direction, float reach) const;
 
     void follow(Vec3 place);     // every tick: keeps the loaded land centred here, a chunk at a time

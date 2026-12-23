@@ -2,7 +2,7 @@
 
 namespace
 {
-constexpr float Gravity = 26;
+constexpr float FallGravity = 26;
 constexpr float MaxFallSpeed = 50;
 constexpr float SinkGravity = 7;
 constexpr float WaterDrag = 3;
@@ -23,7 +23,7 @@ Vec3 Entity::turned(Vec3 offset) const
 void Entity::applyPhysics(const World& world, float dt)
 {
     inWater = world.liquid(cellAt(position + Vec3{0, height * 0.4f, 0}));
-    velocity.y -= (inWater ? SinkGravity : Gravity) * dt;
+    velocity.y -= (inWater ? SinkGravity : FallGravity) * gravity * dt;
     if (inWater)
         velocity.y *= 1 - WaterDrag * dt;
     velocity.y = std::max(velocity.y, -MaxFallSpeed);

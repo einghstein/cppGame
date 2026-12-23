@@ -1,5 +1,5 @@
 #pragma once
-#include "Chunk.h"
+#include "game/Chunk.h"
 #include <span>
 
 // A kind of landscape. To add one, add an entry to the table in Biomes.cpp: where its climate

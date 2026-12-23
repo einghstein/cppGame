@@ -13,7 +13,7 @@ public:
 
 private:
     float hintTime = 14; // seconds the controls stay on screen
-    bool showDebug = false;
+    bool showDetails = false;
     std::string message;
     float messageTime = 0;
 };

@@ -1,5 +1,5 @@
 #pragma once
-#include "Blocks.h"
+#include "content/Blocks.h"
 
 // A 16 x 16 block wide column of the world, from bedrock to sky. Land is made one chunk at a time.
 // Positions are world positions; writing outside the chunk does nothing, so trees and buildings

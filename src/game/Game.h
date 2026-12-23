@@ -22,6 +22,9 @@ public:
     void tick(const Input& input) override;
     void draw(Scene& scene, float blend) override;
 
+    // Puts something in the player's inventory. False, with a message, if there is no room.
+    bool give(Item item, int count = 1);
+
     // Creates anything derived from Entity:  game.spawn<Slime>(position);
     template <class T, class... Args>
     T& spawn(Args&&... args)
@@ -38,6 +41,7 @@ public:
     std::vector<std::unique_ptr<Entity>> entities; // everything alive, including the player
     Vec3 startPosition;
     Player& player;
+    Hud hud;
 
 private:
     void goToStart();
@@ -45,7 +49,6 @@ private:
     bool finishSaving();
     void populate(float minDistance); // keeps creatures around, wherever the player goes
 
-    Hud hud;
     float time = 0;
     std::filesystem::path saveFile;
     float sinceSave = 0;      // seconds

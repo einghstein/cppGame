@@ -1,5 +1,6 @@
 #include "App.h"
 #include "FontLoader.h"
+#include "Fullscreen.h"
 #include "Renderer.h"
 #include <SFML/Graphics.hpp>
 #include <csignal>
@@ -16,60 +17,88 @@ void requestQuit(int signal)
     std::signal(signal, SIG_DFL); // a second time ends it at once
 }
 
-// Mouse is captured while playing: Escape lets go of it, clicking the window grabs it again.
-void setCaptured(sf::RenderWindow& window, bool& captured, bool capture)
+// While playing, the mouse belongs to the game. Escape or switching to another window pauses,
+// a click continues.
+struct Playing
 {
-    captured = capture;
-    window.setMouseCursorVisible(!capture);
-    window.setMouseCursorGrabbed(capture);
-    if (capture)
-        sf::Mouse::setPosition(sf::Vector2i(window.getSize() / 2u), window);
-}
+    bool now = false;
+    bool clickEnded = false; // the click that started it must not reach the game
+    int settling = 0;        // frames during which the window changes, which looks like the mouse moving
 
-void readInput(sf::RenderWindow& window, Renderer& renderer, Input& input, bool& captured)
+    void set(sf::RenderWindow& window, bool play)
+    {
+        now = play;
+        clickEnded = false;
+        window.setMouseCursorVisible(!play);
+        window.setMouseCursorGrabbed(play);
+        if (play)
+            sf::Mouse::setPosition(sf::Vector2i(window.getSize() / 2u), window);
+    }
+};
+
+void readInput(sf::RenderWindow& window, Renderer& renderer, Input& input, Playing& playing)
 {
     while (const auto event = window.pollEvent())
     {
         if (event->is<sf::Event::Closed>())
             window.close();
         else if (event->is<sf::Event::FocusLost>())
-            setCaptured(window, captured, false);
+            playing.set(window, false);
         else if (const auto* size = event->getIf<sf::Event::Resized>())
+        {
             window.setView(sf::View(sf::FloatRect({0, 0}, sf::Vector2f(size->size))));
+            playing.settling = 10;
+        }
         else if (const auto* key = event->getIf<sf::Event::KeyPressed>())
         {
-            if (key->scancode == Key::Escape)
-                setCaptured(window, captured, false);
+            if (key->scancode == Key::F11)
+            {
+                toggleFullscreen(window);
+                playing.settling = 30;
+            }
+            else if (key->scancode == Key::Escape)
+                playing.set(window, false);
             else if (key->scancode == Key::F5)
                 renderer.reloadShaders();
             else if (key->scancode == Key::F6 || key->scancode == Key::F7)
                 renderer.changeResolution(key->scancode == Key::F7 ? 0.1f : -0.1f);
-            else if (captured && key->scancode != Key::Unknown)
+            else if (playing.now && key->scancode != Key::Unknown)
                 input.justPressed[Button(key->scancode).id] = true;
         }
         else if (const auto* button = event->getIf<sf::Event::MouseButtonPressed>())
         {
-            if (captured)
+            if (playing.now)
                 input.justPressed[Button(button->button).id] = true;
             else
-                setCaptured(window, captured, true);
+                playing.set(window, true);
         }
-        else if (const auto* wheel = event->getIf<sf::Event::MouseWheelScrolled>())
-            input.wheel += captured ? int(wheel->delta) : 0;
+        else if (const auto* wheel = event->getIf<sf::Event::MouseWheelScrolled>(); wheel && playing.now && wheel->wheel == sf::Mouse::Wheel::Vertical)
+            input.wheel += int(wheel->delta);
     }
 
     input.held.reset();
-    if (!captured || !window.isOpen())
-        return;
+    if (!playing.now || !window.isOpen())
+        return input.clearOneShots();
     for (int i = 0; i < Button::KeyCount; ++i)
         input.held[i] = sf::Keyboard::isKeyPressed(Key(i));
+    bool anyButton = false;
     for (int i = 0; i < int(sf::Mouse::ButtonCount); ++i)
-        input.held[Button::KeyCount + i] = sf::Mouse::isButtonPressed(Mouse(i));
+    {
+        const bool pressed = sf::Mouse::isButtonPressed(Mouse(i));
+        anyButton |= pressed;
+        input.held[Button::KeyCount + i] = pressed && playing.clickEnded;
+    }
+    playing.clickEnded |= !anyButton;
 
     const sf::Vector2i center(window.getSize() / 2u);
     const sf::Vector2i moved = sf::Mouse::getPosition(window) - center;
-    input.lookX += float(moved.x);
-    input.lookY += float(moved.y);
+    if (playing.settling > 0)
+        --playing.settling;
+    else
+    {
+        input.lookX += float(moved.x);
+        input.lookY += float(moved.y);
+    }
     if (moved != sf::Vector2i())
         sf::Mouse::setPosition(center, window);
 }
@@ -103,6 +132,11 @@ int runApp(AppGame& game, const char* title, const char* executablePath)
     settings.majorVersion = 4;
     settings.minorVersion = 5;
     sf::RenderWindow window(sf::VideoMode({1280, 720}), title, sf::Style::Default, sf::State::Windowed, settings);
+    if (const auto got = window.getSettings(); got.majorVersion * 10 + got.minorVersion < 45)
+    {
+        std::cerr << "The game needs OpenGL 4.5, but this graphics card or driver only offers " << got.majorVersion << '.' << got.minorVersion << ".\n";
+        return EXIT_FAILURE;
+    }
     window.setVerticalSyncEnabled(true);
     window.setKeyRepeatEnabled(false);
 
@@ -114,8 +148,8 @@ int runApp(AppGame& game, const char* title, const char* executablePath)
     Scene scene;
     Input input;
     sf::Clock clock;
-    bool captured = false;
-    setCaptured(window, captured, true);
+    Playing playing;
+    playing.set(window, true);
 
     for (const int signal : {SIGINT, SIGTERM, SIGHUP})
         std::signal(signal, requestQuit);
@@ -124,10 +158,11 @@ int runApp(AppGame& game, const char* title, const char* executablePath)
     {
         const float frameSeconds = clock.restart().asSeconds();
         scene.fps = mix(scene.fps, 1 / std::max(frameSeconds, 1e-4f), 0.05f);
-        readInput(window, renderer, input, captured);
+        readInput(window, renderer, input, playing);
+        scene.paused = !playing.now;
 
         // The game always advances in equal steps, so it plays the same at any frame rate.
-        for (unspent += std::min(frameSeconds, 0.1f); unspent >= AppGame::TickSeconds; unspent -= AppGame::TickSeconds)
+        for (unspent += scene.paused ? 0 : std::min(frameSeconds, 0.1f); unspent >= AppGame::TickSeconds; unspent -= AppGame::TickSeconds)
         {
             game.tick(input);
             input.clearOneShots();
@@ -144,6 +179,8 @@ int runApp(AppGame& game, const char* title, const char* executablePath)
         window.resetGLStates();
         drawHud(window, font, scene);
         window.display();
+        if (scene.paused)
+            sf::sleep(sf::milliseconds(50)); // nothing moves, so give the computer a rest
     }
     return EXIT_SUCCESS;
 }

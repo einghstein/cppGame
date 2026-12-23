@@ -4,8 +4,8 @@
 
 class Game;
 
-// Stores a game as a text file, one thing per line. To remember something new, add a line in
-// write() and read it back in read(). Old files without that line still load.
+// Stores a game as a text file, one thing per line. To remember something new, add an entry to the
+// table in SaveGame.cpp. Old files without that line still load.
 // Only land the player changed is stored; the rest is generated again from the seed.
 namespace SaveGame
 {

@@ -92,6 +92,7 @@ public:
     Cell highlight{-1, -1, -1};             // block to draw an outline around
     float screenWidth = 0, screenHeight = 0; // filled in by the engine, for placing HUD items
     float fps = 0;                           // filled in by the engine
+    bool paused = false;                     // filled in by the engine: the mouse is free, time stands still
 
     // Shapes: everything that is not a block. Call object() first for each separate thing.
     void object(bool hiddenFromCamera = false) { objects.push_back({int(shapes.size()), hiddenFromCamera}); }

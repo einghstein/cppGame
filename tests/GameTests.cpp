@@ -1,11 +1,15 @@
 // Plays the game without a window and checks that the rules hold. Run with: make test
-#include "game/Controls.h"
+// To add a test, write a function like the ones below and add it to the list at the very end.
+#include "content/Controls.h"
 #include "game/Game.h"
-#include "game/Slime.h"
+#include "content/Creatures.h"
+#include "content/Slime.h"
+#include "content/SlimeBall.h"
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -13,11 +17,19 @@
 namespace
 {
 int failures = 0;
+const char* running = "";
 
-void check(bool ok, const char* what)
+void check(bool ok, const std::string& what)
 {
-    std::printf("%s  %s\n", ok ? "ok  " : "FAIL", what);
+    std::printf("%s  %s: %s\n", ok ? "ok  " : "FAIL", running, what.c_str());
     failures += !ok;
+}
+
+// The same for long lists, where only problems are worth a line.
+void expect(bool ok, const std::string& what)
+{
+    if (!ok)
+        check(false, what);
 }
 
 // Holds the given buttons for a while.
@@ -54,6 +66,13 @@ struct Arena : Game
     }
     void put(Cell cell, Block block) { world.set(middle + cell, block); }
     Block at(Cell cell) const { return world.get(middle + cell); }
+    int count(Item item) const
+    {
+        for (const Stack& stack : player.inventory.stacks())
+            if (stack.item == item)
+                return stack.count;
+        return 0;
+    }
     void placePlayer(Vec3 spot) { player.respawnAt(middle.corner() + spot); }
     Vec3 where() const { return player.position - middle.corner(); }
 };
@@ -134,21 +153,256 @@ void building()
     play(g, 0.05f);
     check(g.player.target && g.player.target->cell == g.middle + wall && g.player.target->normal == Cell{0, 0, 1}, "player sees the block straight ahead");
 
-    const auto count = [&](Block b) { for (const Item& i : g.player.inventory.items()) if (i.block == b) return i.count; return 0; };
-    const int bricks = count(Block::Bricks);
+    g.player.inventory = {};
+    g.player.inventory.put(0, {Block::Planks, 64});
+    const int bricks = g.count(Block::Bricks);
     play(g, 0.05f, {Controls::Break});
-    check(g.at(wall) == Block::Air && count(Block::Bricks) == bricks + 1, "breaking removes the block and puts it in the inventory");
+    check(g.at(wall) == Block::Air && g.count(Block::Bricks) == bricks + 1, "breaking removes the block and puts it in the inventory");
 
     g.put(wall, Block::Bricks);
-    const int planks = count(Block::Planks);
+    const int planks = g.count(Block::Planks);
     play(g, 0.05f, {Controls::Place});
-    check(g.at(before) == Block::Planks && count(Block::Planks) == planks - 1, "placing puts the selected block against the face");
+    check(g.at(before) == Block::Planks && g.count(Block::Planks) == planks - 1, "placing puts the selected block against the face");
 
     g.put({0, 1, -2}, Block::Lamp);
     play(g, 0.05f, {Controls::Use});
     check(g.at({0, 1, -2}) == Block::LampOff, "using a lamp switches it off");
     play(g, 1, {Controls::Place});
     check(!g.world.overlapsSolid(g.player.bounds()), "blocks cannot be placed inside the player");
+}
+
+void digging()
+{
+    Arena g;
+    const Cell wall{0, 1, -4};
+    g.put(wall, Block::Stone);
+    g.put(wall + Cell{1, 0, 0}, Block::Water);
+    play(g, 0.05f, {Controls::Break});
+    check(g.at(wall) == Block::Water, "water runs into a hole next to it");
+
+    g.put(wall, Block::Grass);
+    const int dirt = g.count(Block::Dirt);
+    play(g, 0.05f, {Controls::Break});
+    check(g.count(Block::Dirt) == dirt + 1 && g.count(Block::Grass) == 0, "grass turns into dirt");
+
+    for (int slot = 0; slot < Inventory::SlotCount; ++slot)
+        g.player.inventory.put(slot, {Block::Planks, 1});
+    g.put(wall, Block::Stone);
+    g.put(wall + Cell{1, 0, 0}, Block::Air);
+    play(g, 0.05f, {Controls::Break});
+    check(g.at(wall) == Block::Air && g.count(Block::Stone) == 0, "a full inventory doesn't stop you from digging");
+
+    g.player.inventory.put(0, {Block::Stone, 40});
+    g.player.inventory.select(0);
+    play(g, 0.1f, {Controls::Discard});
+    check(g.count(Block::Stone) == 39, "tapping the throw away key throws away one");
+    play(g, 3, {Controls::Discard});
+    check(g.count(Block::Stone) == 0, "holding it empties the slot");
+}
+
+void slimes()
+{
+    Arena g;
+    g.put({0, 0, -3}, Block::Stone); // so that it stands at eye height, on two blocks
+    Slime& slime = g.spawn<Slime>(g.middle.corner() + Vec3{0.5f, 1, -2.5f});
+    g.put({0, 1, -2}, Block::Glass);
+    play(g, 0.02f, {Controls::Break});
+    check(!slime.gone && g.at({0, 1, -2}) == Block::Air, "a block in front of a slime is hit first");
+    play(g, 0.02f, {Controls::Break});
+    const auto left = std::count_if(g.entities.begin(), g.entities.end(), [](const auto& e) { return dynamic_cast<Slime*>(e.get()) && e->leaveDistance > 0 && !e->kind; });
+    check(left == 0 && g.count(Thing::SlimeBall) == 3, "hitting a slime gives slime balls");
+
+    Slime& other = g.spawn<Slime>(g.middle.corner() + Vec3{0.5f, 1, -2.5f});
+    for (int slot = 0; slot < Inventory::SlotCount; ++slot)
+        g.player.inventory.put(slot, {Block::Planks, 1});
+    play(g, 0.02f, {Controls::Break});
+    check(!other.gone, "without room for them the slime stays");
+}
+
+void slimeBalls()
+{
+    Arena g;
+    g.player.inventory.put(0, {Thing::SlimeBall, 5});
+    g.player.inventory.select(0);
+    const auto thrown = [&]() -> const SlimeBall*
+    {
+        for (const auto& e : g.entities)
+            if (const auto* ball = dynamic_cast<SlimeBall*>(e.get()))
+                return ball;
+        return nullptr;
+    };
+    play(g, 0.02f, {Controls::Place});
+    check(g.count(Thing::SlimeBall) == 4 && thrown(), "a slime ball can be thrown without aiming at a block");
+    if (!thrown())
+        return;
+    const Entity& ball = *thrown();
+    float highestLater = 0;
+    bool stuck = false, landed = false;
+    for (int i = 0; i < 800; ++i)
+    {
+        play(g, 0.01f);
+        stuck |= g.world.overlapsSolid(ball.bounds());
+        landed |= ball.onGround;
+        if (landed)
+            highestLater = std::max(highestLater, ball.position.y - g.middle.corner().y);
+    }
+    check(highestLater > 0.2f, "it bounces");
+    check(!stuck && ball.onGround && length(ball.velocity) < 0.3f && ball.position.z < g.player.position.z - 5, "it flies away and comes to rest on the ground");
+    Scene scene;
+    g.draw(scene, 0);
+    check(std::any_of(scene.lights.begin(), scene.lights.end(), [&](const Light& l) { return length(l.position - ball.position) < 0.3f; }), "it gives light");
+    play(g, 85);
+    check(!thrown(), "it burns out");
+
+    g.put({0, 1, -1}, Block::Stone);
+    g.placePlayer({0.5f, 0, 0.31f});
+    play(g, 0.02f, {Controls::Place});
+    bool inside = false;
+    for (int i = 0; i < 100; ++i, play(g, 0.01f))
+        inside |= thrown() && g.world.overlapsSolid(thrown()->bounds());
+    check(!inside, "throwing one against a wall right in front doesn't put it inside the wall");
+}
+
+// ---- Everything in src/content. These find typing mistakes in the tables. ----
+
+void blocksAndThings()
+{
+    Arena g;
+    g.put({0, 1, -4}, Block::Bedrock);
+    play(g, 0.05f);
+    std::set<std::string> names;
+    std::set<char> letters;
+    const auto newName = [&](const char* name) { expect(name && *name && names.insert(name).second, std::string("the name \"") + (name ? name : "") + "\" is used once"); };
+    expect(int(Block::Air) == 0 && int(Block::Count) <= Item::FirstThing, "Air comes first and there are at most 256 blocks");
+    for (int i = 0; i < int(Block::Count); ++i)
+    {
+        const BlockType& type = typeOf(Block(i));
+        newName(type.name);
+        if (type.letter)
+            expect(letters.insert(type.letter).second && type.letter != '.' && type.letter != ' ', std::string("the letter ") + type.letter + " stands for one block");
+        const bool found = type.id == Block::Air || itemNamed(type.name) == Item(type.id);
+        expect(found && type.look.color.x >= 0 && type.look.mirror <= 1 && type.look.grain <= 1, std::string(type.name) + " looks right");
+
+        if (!type.solid || !type.breakable)
+            continue;
+        g.player.inventory = {}; // place it, then break it again
+        g.player.inventory.put(0, {type.id, 1});
+        play(g, 0.02f, {Controls::Place});
+        const bool placed = g.at({0, 1, -3}) == type.id;
+        const Item drop = type.drops ? type.drops : type.id;
+        const int before = g.count(drop);
+        play(g, 0.02f, {Controls::Break});
+        expect(placed && g.at({0, 1, -3}) == Block::Air && g.count(drop) == before + 1, std::string(type.name) + " can be placed and broken");
+    }
+    for (const ItemType& thing : things())
+    {
+        newName(thing.name);
+        g.player.inventory = {};
+        g.player.inventory.put(0, {thing.id, 5});
+        play(g, 0.5f, {Controls::Place});
+        play(g, 2);
+        const int left = g.count(thing.id);
+        expect(itemNamed(thing.name) == thing.id && left >= 0 && left <= 5, std::string(thing.name) + " can be used");
+    }
+    check(true, std::to_string(int(Block::Count)) + " blocks and " + std::to_string(things().size()) + " things tried out");
+}
+
+void buildingsAndPlants()
+{
+    for (const Blueprint* b : Blueprints::scattered())
+    {
+        bool even = true, known = true;
+        for (const auto& floor : b->floors)
+        {
+            even &= int(floor.size()) == b->depth();
+            for (const std::string& row : floor)
+            {
+                even &= int(row.size()) == b->width();
+                for (const char letter : row)
+                    known &= letter == ' ' || Blueprints::fromLetter(letter);
+            }
+        }
+        expect(even, std::string(b->name) + ": all floors have the same size");
+        expect(known, std::string(b->name) + ": every letter stands for a block");
+    }
+    std::set<std::string> names;
+    for (const Biome& biome : biomes())
+    {
+        expect(names.insert(biome.name).second && biome.temperature >= 0 && biome.temperature <= 1 && biome.wetness >= 0 && biome.wetness <= 1, std::string(biome.name) + " has its own name and a possible climate");
+        bool close = true, grown = true;
+        for (unsigned seed = 0; seed < 200 && biome.plant; ++seed)
+        {
+            Chunk chunk{{0, 0, 0}};
+            const Cell root{8, 40, 8};
+            biome.plant(chunk, root, seed);
+            grown &= chunk.get(root) != Block::Air;
+            for (int z = 0; z < Chunk::Size; ++z)
+                for (int x = 0; x < Chunk::Size; ++x)
+                    for (int y = 0; y < Chunk::Height; ++y)
+                        close &= chunk.get({x, y, z}) == Block::Air || (std::abs(x - root.x) <= 4 && std::abs(z - root.z) <= 4 && y >= root.y);
+        }
+        expect(close && grown, std::string("plants in ") + biome.name + " stay within 4 blocks of their root");
+    }
+    check(true, std::to_string(Blueprints::scattered().size()) + " buildings and the plants of " + std::to_string(biomes().size()) + " biomes looked at");
+}
+
+void everyCreature()
+{
+    for (const CreatureKind& kind : creatures())
+    {
+        Game g(21);
+        bool stuck = false;
+        for (int i = 0; i < 600; ++i) // one minute, with some of them close by
+        {
+            if (i % 200 == 0)
+                for (int n = 0; n < 5; ++n)
+                    g.entities.push_back(kind.make(g.world.standingPlace(g.player.position + Vec3{float(n * 3 - 6), 0, 5})));
+            const std::size_t first = g.entities.size() - (i % 200 == 0 ? 5 : 0);
+            for (std::size_t n = first; n < g.entities.size(); ++n)
+                g.entities[n]->kind = &kind;
+            play(g, 0.1f);
+            for (const auto& e : g.entities)
+                stuck |= e->kind == &kind && (g.world.overlapsSolid(e->bounds()) || e->position.y < 0);
+        }
+        check(!stuck, std::string(kind.name) + " never ends up inside a block");
+    }
+    Game g(21);
+    play(g, 60);
+    for (const CreatureKind& kind : creatures())
+    {
+        const auto alive = std::count_if(g.entities.begin(), g.entities.end(), [&](const auto& e) { return e->kind == &kind; });
+        check(alive > 0 && alive <= kind.howMany, std::string(kind.name) + " appears around the player");
+    }
+}
+
+void controls()
+{
+    std::set<int> used{int(Key::Escape), int(Key::F5), int(Key::F6), int(Key::F7), int(Key::F11)};
+    for (int slot = 0; slot < Inventory::SlotCount; ++slot)
+        used.insert(Controls::hotbarSlot(slot).id);
+    for (const Control& control : Controls::all)
+        expect(used.insert(control.button.id).second, std::string(control.key) + " does only one thing");
+    check(true, std::to_string(std::size(Controls::all)) + " controls looked at");
+}
+
+void screen()
+{
+    Arena g;
+    const auto shows = [&](const char* text, bool paused)
+    {
+        Scene scene;
+        scene.screenWidth = 1280;
+        scene.screenHeight = 720;
+        scene.paused = paused;
+        g.draw(scene, 0);
+        return std::any_of(scene.hud.begin(), scene.hud.end(), [&](const HudItem& item) { return item.text.find(text) != std::string::npos; });
+    };
+    check(shows("Esc", false), "the controls are shown at the start");
+    play(g, 15);
+    check(!shows("Esc", false) && !shows("Paused", false), "they disappear after a while");
+    check(shows("Paused", true) && shows("throw away", true), "the pause screen shows them again");
+    play(g, 0.02f, {Controls::DebugInfo});
+    check(shows("fps", false), "F3 shows details");
 }
 
 void sameSeedSameWorld()
@@ -216,8 +470,8 @@ void startingPlaces()
 void longWalk()
 {
     Game g(11);
-    bool stuck = false, ranOut = false, swam = false;
-    std::map<std::string, int> visited;
+    bool stuck = false, swam = false;
+    std::set<std::string> visited;
     float farthest = 0;
     Vec3 before = g.player.position;
     for (int i = 0; i < 3000; ++i)
@@ -232,16 +486,34 @@ void longWalk()
             play(g, 0.2f, {Controls::Forward, Controls::Jump}, turn);
         swam |= g.player.inWater;
         const Cell feet = cellAt(g.player.position);
-        ++visited[g.world.generator.groundAt(feet.x, feet.z).biome->name];
-        ranOut |= g.world.get({feet.x + 60, 1, feet.z}) == Block::Bedrock || g.world.get({feet.x - 60, 1, feet.z}) == Block::Bedrock;
+        visited.insert(g.world.generator.groundAt(feet.x, feet.z).biome->name);
         for (const auto& e : g.entities)
             stuck |= g.world.overlapsSolid(e->bounds());
         farthest = std::max(farthest, std::hypot(g.player.position.x - g.startPosition.x, g.player.position.z - g.startPosition.z));
     }
     check(!stuck, "nobody gets stuck in a block during a ten minute run");
-    check(!ranOut, "the land ahead is always ready in time");
-    check(farthest > World::ViewSize, "the run leaves the land that was loaded at the start");
     std::printf("      (got %.0f m from the start, went swimming: %s, biomes visited: %zu)\n", double(farthest), swam ? "yes" : "no", visited.size());
+}
+
+// Crosses 1.5 km in a straight line at running speed, high above anything in the way.
+void farAway()
+{
+    Game g(11);
+    const float start = g.player.position.x;
+    bool ranOut = false;
+    g.player.yaw = Pi / 2;
+    for (int i = 0; i < 2000; ++i)
+    {
+        g.player.position.y = 120;
+        g.player.velocity = {7.5f, 0, 0};
+        play(g, 0.1f, {Controls::Forward, Controls::Sprint});
+        const Cell under = cellAt(g.player.position);
+        for (const int side : {-100, 0, 100})
+            for (const int ahead : {-100, 0, 100})
+                ranOut |= g.world.get({under.x + ahead, 1, under.z + side}) == Block::Bedrock;
+    }
+    check(g.player.position.x - start > 2 * World::ViewSize, "the player gets far beyond the land loaded at the start");
+    check(!ranOut, "the land all around is always ready in time");
 }
 
 std::string contentOf(const std::filesystem::path& file)
@@ -291,6 +563,9 @@ void savingAndLoading()
         g.player.yaw = 1.25f;
         g.player.pitch = -0.5f;
         g.player.torchOn = true;
+        g.player.inventory = {};
+        g.player.inventory.put(0, {Block::Planks, 64});
+        g.player.inventory.put(7, {Thing::SlimeBall, 3});
         g.player.inventory.put(8, {Block::Crystal, 7});
         g.player.inventory.select(8);
         g.dayNight.setHour(21.5f);
@@ -301,7 +576,7 @@ void savingAndLoading()
         Game g(5, file);
         const Player& p = g.player;
         check(length(p.position - far) < 0.001f && p.yaw == 1.25f && p.pitch == -0.5f && p.torchOn, "the player is back in the same spot, looking the same way");
-        check(p.inventory.selectedBlock() == Block::Crystal && p.inventory.items()[8].count == 7 && p.inventory.items()[0].count == 64, "the inventory is back");
+        check(p.inventory.selectedItem() == Block::Crystal && p.inventory.stacks()[8].count == 7 && p.inventory.stacks()[7].item == Thing::SlimeBall && p.inventory.stacks()[0].count == 64, "the inventory is back");
         check(std::abs(g.dayNight.hour() - 21.5f) < 0.001f, "the time of day is back");
         check(g.world.get(nearFar) == Block::Mirror, "blocks placed nearby are back");
         g.world.loadAround(home);
@@ -318,6 +593,32 @@ void savingAndLoading()
         Game g(5, file);
         check(g.world.get(nearFar) == Block::Bricks, "blocks are recognised by name, not by number");
     }
+    {
+        std::string fewer = saved; // as if there were fewer slots, and an item that is gone by now
+        const std::size_t line = fewer.find("inventory ");
+        fewer.replace(line, fewer.find('\n', line) - line, "inventory 5 \"Planks\" 2 \"Banana\" 3 \"Autumn leaves\"");
+        std::ofstream(file) << fewer;
+        const Game g(5, file);
+        const auto& stacks = g.player.inventory.stacks();
+        check(stacks[0].count == 5 && stacks[1].count == 0 && stacks[2].item == Block::AutumnLeaves && stacks[3].count == 0, "a different number of slots or a removed item is no problem");
+    }
+}
+
+// The way the very first version stored worlds.
+void oldFiles()
+{
+    const SaveFolder saves("test-saves-d");
+    std::filesystem::create_directories(saves.folder);
+    std::ofstream out(saves.file);
+    out << "cppGame world 1\nhour 11.5\nplayer 100.5 90 -20.5 1.5 -0.25\ntorch 1\n"
+           "block 0 Air\nblock 1 Bedrock\nblock 2 Stone\nblock 3 Planks\nblock 4 Autumn leaves\n"
+           "selected 2\nitem 0 64 3\nitem 2 117 4\nchunk 96 -32 256 1 32000 0 512 2\nend\n";
+    out.close();
+    const Game g(5, saves.file);
+    const Player& p = g.player;
+    check(p.inventory.stacks()[0].item == Block::Planks && p.inventory.selectedItem() == Block::AutumnLeaves && p.inventory.stacks()[2].count == 117 && p.inventory.stacks()[1].count == 0, "their inventory is understood");
+    check(p.torchOn && p.yaw == 1.5f && p.position.x == 100.5f && std::abs(g.dayNight.hour() - 11.5f) < 0.001f, "so are the player and the time");
+    check(g.world.get({96, 0, -32}) == Block::Bedrock && g.world.get({96, 60, -32}) == Block::Air && g.world.get({111, 127, -17}) == Block::Stone, "so is the land");
 }
 
 void strangeFiles()
@@ -365,14 +666,37 @@ void autosave()
 }
 }
 
-// Without arguments runs everything; with a number runs only that group, so groups can run side by side.
+// Without arguments runs everything. With names runs only those tests, so that several can run side
+// by side, which is what "make test" does.
 int main(int argc, char* argv[])
 {
-    void (*const groups[])() = {walking, jumping, walls, steps, falling, building, sameSeedSameWorld, everyBiomeAppears, editsAreRemembered, startingPlaces, longWalk, savingAndLoading, strangeFiles, autosave};
-    const int only = argc > 1 ? std::atoi(argv[1]) : -1;
-    for (int i = 0; i < int(std::size(groups)); ++i)
-        if (only < 0 || only == i)
-            groups[i]();
-    std::printf(failures ? "\n%d FAILED\n" : "\nAll good\n", failures);
+    std::setvbuf(stdout, nullptr, _IOLBF, 1 << 14);
+    const struct { const char* name; void (*run)(); } tests[] = {
+        {"longWalk", longWalk}, {"farAway", farAway}, {"startingPlaces", startingPlaces}, {"savingAndLoading", savingAndLoading}, // the slow ones first
+        {"walking", walking}, {"jumping", jumping}, {"walls", walls}, {"steps", steps}, {"falling", falling},
+        {"building", building}, {"digging", digging}, {"slimes", slimes}, {"slimeBalls", slimeBalls},
+        {"blocksAndThings", blocksAndThings}, {"buildingsAndPlants", buildingsAndPlants}, {"everyCreature", everyCreature},
+        {"controls", controls}, {"screen", screen},
+        {"sameSeedSameWorld", sameSeedSameWorld}, {"everyBiomeAppears", everyBiomeAppears}, {"editsAreRemembered", editsAreRemembered},
+        {"oldFiles", oldFiles}, {"strangeFiles", strangeFiles}, {"autosave", autosave},
+    };
+    const std::set<std::string> wanted(argv + 1, argv + argc);
+    std::size_t ran = 0;
+    for (const auto& [name, run] : tests)
+    {
+        if (wanted.contains("--list"))
+            std::puts(name);
+        else if (wanted.empty() || wanted.contains(name))
+        {
+            running = name;
+            run();
+            ++ran;
+        }
+    }
+    if (!wanted.empty() && !wanted.contains("--list") && ran != wanted.size())
+    {
+        std::printf("FAIL  there is no test with that name\n");
+        return EXIT_FAILURE;
+    }
     return failures != 0;
 }

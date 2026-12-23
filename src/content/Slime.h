@@ -1,7 +1,8 @@
 #pragma once
-#include "Entity.h"
+#include "game/Entity.h"
 
-// A harmless blob that hops around the island. Also the example to copy for new creatures.
+// A harmless blob that hops around. Hitting it turns it into slime balls.
+// Also the example to copy for new creatures.
 class Slime : public Entity
 {
 public:
@@ -9,6 +10,7 @@ public:
 
     void update(Game& game, float dt) override;
     void draw(Scene& scene, float blend) const override;
+    void onHit(Game& game) override;
 
 private:
     bool safeAhead(const World& world) const;

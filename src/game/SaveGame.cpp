@@ -1,22 +1,90 @@
 #include "SaveGame.h"
 #include "Game.h"
 #include <fstream>
+#include <iomanip>
 #include <sstream>
 #include <stdexcept>
 
 namespace
 {
 constexpr const char* Header = "cppGame world 1";
-constexpr int BlockCount = int(Block::Count);
 
-// What the block numbers in a file mean. Blocks are recognised by name, so adding or reordering
-// blocks in the game keeps old files intact. A name that no longer exists falls back to its number.
-Block fromFile(int number, const std::string& name)
+// ---- What is stored ----
+
+struct Saved
 {
-    for (int i = 0; i < BlockCount; ++i)
-        if (name == typeOf(Block(i)).name)
-            return Block(i);
-    return number < BlockCount ? Block(number) : Block::Air;
+    const char* name; // the first word on its line
+    void (*write)(std::ostream&, const Game&);
+    void (*read)(std::istream&, Game&);
+};
+
+// To remember something new, add an entry. Lines missing from older files are simply skipped.
+const Saved table[] = {
+    {"hour",
+     [](std::ostream& out, const Game& game) { out << game.dayNight.hour(); },
+     [](std::istream& in, Game& game)
+     {
+         float hour = 0;
+         in >> hour;
+         game.dayNight.setHour(hour);
+     }},
+    {"player",
+     [](std::ostream& out, const Game& game)
+     {
+         const Player& p = game.player;
+         out << p.position.x << ' ' << p.position.y << ' ' << p.position.z << ' ' << p.yaw << ' ' << p.pitch;
+     },
+     [](std::istream& in, Game& game)
+     {
+         Vec3 place;
+         in >> place.x >> place.y >> place.z >> game.player.yaw >> game.player.pitch;
+         game.player.respawnAt(place);
+     }},
+    {"torch",
+     [](std::ostream& out, const Game& game) { out << game.player.torchOn; },
+     [](std::istream& in, Game& game) { in >> game.player.torchOn; }},
+    {"selected",
+     [](std::ostream& out, const Game& game) { out << game.player.inventory.selectedSlot(); },
+     [](std::istream& in, Game& game)
+     {
+         int slot = 0;
+         in >> slot;
+         game.player.inventory.select(slot);
+     }},
+    {"inventory", // how many of what, for each slot
+     [](std::ostream& out, const Game& game)
+     {
+         for (const Stack& stack : game.player.inventory.stacks())
+             out << stack.count << ' ' << std::quoted(typeOf(stack.item).name) << ' ';
+     },
+     [](std::istream& in, Game& game)
+     {
+         for (int slot = 0; slot < Inventory::SlotCount && !(in >> std::ws).eof(); ++slot)
+         {
+             int count = 0;
+             std::string name;
+             in >> count >> std::quoted(name);
+             if (const Item item = itemNamed(name); item && count > 0) // items that no longer exist are left out
+                 game.player.inventory.put(slot, {item, count});
+         }
+     }},
+};
+
+// ---- Land ----
+
+using BlockNumbers = std::array<Block, 256>; // what the block numbers in a file mean
+
+// Blocks are recognised by name, so adding or reordering blocks in the game keeps old files intact.
+// A name that no longer exists falls back to its number.
+void readBlockName(std::istream& in, BlockNumbers& meaning)
+{
+    unsigned number = 0;
+    std::string name;
+    std::getline(in >> number >> std::ws, name);
+    if (number >= meaning.size())
+        return;
+    const Item item = itemNamed(name);
+    meaning[number] = item || number >= unsigned(Block::Count) ? item.block() : Block(number);
 }
 
 // Neighbouring blocks are mostly equal, so a chunk is stored as "how many, which block" pairs.
@@ -32,7 +100,7 @@ void writeChunk(std::ostream& out, const Chunk& chunk)
     out << line << '\n';
 }
 
-Chunk readChunk(std::istream& in, const std::array<Block, 256>& meaning)
+Chunk readChunk(std::istream& in, const BlockNumbers& meaning)
 {
     Chunk chunk;
     in >> chunk.corner.x >> chunk.corner.z;
@@ -46,6 +114,17 @@ Chunk readChunk(std::istream& in, const std::array<Block, 256>& meaning)
         filled += count;
     }
     return chunk;
+}
+
+// The first version stored each slot on its own line, with the number of a block.
+void readOldSlot(std::istream& in, Inventory& inventory, const BlockNumbers& meaning)
+{
+    int slot = 0, count = 0;
+    unsigned number = 0;
+    in >> slot >> count >> number;
+    if (slot < 0 || slot >= Inventory::SlotCount || number >= meaning.size())
+        throw std::runtime_error("the inventory is damaged");
+    inventory.put(slot, {meaning[number], count});
 }
 
 // Runs in the background, so it must not touch the game itself.
@@ -73,17 +152,15 @@ std::future<bool> SaveGame::write(const Game& game, std::filesystem::path file)
 {
     std::ostringstream out;
     out.precision(9);
-    const Player& player = game.player;
     out << Header << '\n';
-    out << "hour " << game.dayNight.hour() << '\n';
-    out << "player " << player.position.x << ' ' << player.position.y << ' ' << player.position.z << ' ' << player.yaw << ' ' << player.pitch << '\n';
-    out << "torch " << player.torchOn << '\n';
-    for (int i = 0; i < BlockCount; ++i)
+    for (const Saved& entry : table)
+    {
+        out << entry.name << ' ';
+        entry.write(out, game);
+        out << '\n';
+    }
+    for (int i = 0; i < int(Block::Count); ++i)
         out << "block " << i << ' ' << typeOf(Block(i)).name << '\n';
-    out << "selected " << player.inventory.selectedSlot() << '\n';
-    for (int slot = 0; slot < Inventory::SlotCount; ++slot)
-        if (const Item& item = player.inventory.items()[std::size_t(slot)]; item.count > 0)
-            out << "item " << slot << ' ' << item.count << ' ' << int(item.block) << '\n';
 
     return std::async(std::launch::async, store, out.str(), game.world.editedLand(), std::move(file));
 }
@@ -95,56 +172,26 @@ void SaveGame::read(Game& game, const std::filesystem::path& file)
     if (!std::getline(stream, line) || line != Header)
         throw std::runtime_error("this is not a world file this version can read");
 
-    Player& player = game.player;
-    player.inventory = {};
-    std::array<Block, 256> meaning{};
+    game.player.inventory = {};
+    BlockNumbers meaning{};
     bool complete = false;
     while (std::getline(stream, line))
     {
         std::istringstream words(line);
         std::string what;
         words >> what;
-        if (what == "hour")
-        {
-            float hour = 0;
-            words >> hour;
-            game.dayNight.setHour(hour);
-        }
-        else if (what == "player")
-        {
-            Vec3 place;
-            words >> place.x >> place.y >> place.z >> player.yaw >> player.pitch;
-            player.respawnAt(place);
-        }
-        else if (what == "torch")
-            words >> player.torchOn;
-        else if (what == "block")
-        {
-            unsigned number = 0;
-            std::string name;
-            std::getline(words >> number >> std::ws, name);
-            if (number < meaning.size())
-                meaning[number] = fromFile(int(number), name);
-        }
-        else if (what == "selected")
-        {
-            int slot = 0;
-            words >> slot;
-            player.inventory.select(slot);
-        }
-        else if (what == "item")
-        {
-            int slot = 0, count = 0;
-            unsigned number = 0;
-            words >> slot >> count >> number;
-            if (slot < 0 || slot >= Inventory::SlotCount || number >= meaning.size())
-                throw std::runtime_error("the inventory is damaged");
-            player.inventory.put(slot, {meaning[number], count});
-        }
+        if (what == "block")
+            readBlockName(words, meaning);
         else if (what == "chunk")
             game.world.restore(readChunk(words, meaning));
+        else if (what == "item")
+            readOldSlot(words, game.player.inventory, meaning);
         else if (what == "end")
             complete = true;
+        else
+            for (const Saved& entry : table)
+                if (what == entry.name)
+                    entry.read(words, game);
 
         if (words.fail())
             throw std::runtime_error("cannot understand \"" + line.substr(0, 60) + "\"");

@@ -1,25 +1,6 @@
 #include "Blueprints.h"
 
-namespace
-{
-Block fromLetter(char letter)
-{
-    switch (letter)
-    {
-    case 'S': return Block::Stone;
-    case 'W': return Block::Wood;
-    case 'P': return Block::Planks;
-    case 'B': return Block::Bricks;
-    case 'G': return Block::Glass;
-    case 'L': return Block::Lamp;
-    case 'M': return Block::Mirror;
-    case 'C': return Block::Crystal;
-    default: return Block::Air; // '.' = cleared to air, ' ' = left as it was
-    }
-}
-}
-
-const Blueprint Blueprints::Cabin{{
+const Blueprint Blueprints::Cabin{"Cabin", {
     {
         "SSSSSSSSS",
         "SPPPPPPPS",
@@ -102,9 +83,9 @@ const Blueprint Blueprints::Cabin{{
     },
 }};
 
-const Blueprint Blueprints::LampPost{{{"S"}, {"W"}, {"W"}, {"L"}}};
+const Blueprint Blueprints::LampPost{"Lamp post", {{"S"}, {"W"}, {"W"}, {"L"}}};
 
-const Blueprint Blueprints::Watchtower{{
+const Blueprint Blueprints::Watchtower{"Watchtower", {
     {"SSSSS", "SSSSS", "SSSSS", "SSSSS", "SSSSS"},
     {"SSSSS", "S...S", "S...S", "S...S", "SS.SS"},
     {"SSSSS", "S...S", "S...S", "S...S", "SS.SS"},
@@ -121,7 +102,7 @@ const Blueprint Blueprints::Watchtower{{
     {"     ", " PPP ", " PPP ", " PPP ", "     "},
 }};
 
-const Blueprint Blueprints::Ruin{{
+const Blueprint Blueprints::Ruin{"Ruin", {
     {"SS SSSS", "S SS SS", "SSS SSS", "SSSSS S", "S SSSSS", "SSSS SS", "SS SSSS"},
     {"S.S.S.S", ".......", "S.....S", "...C...", "S......", ".......", "S.S...S"},
     {"S.S.S.S", ".......", "S.....S", ".......", "S......", ".......", "S.....S"},
@@ -131,8 +112,19 @@ const Blueprint Blueprints::Ruin{{
 
 std::span<const Blueprint* const> Blueprints::scattered()
 {
+    // List one more than once to make it more common.
     static const Blueprint* const list[] = {&Cabin, &Cabin, &Watchtower, &Ruin, &Ruin, &LampPost};
     return list;
+}
+
+std::optional<Block> Blueprints::fromLetter(char letter)
+{
+    if (letter == '.')
+        return Block::Air;
+    for (int id = 0; id < int(Block::Count); ++id)
+        if (letter != 0 && typeOf(Block(id)).letter == letter)
+            return Block(id);
+    return std::nullopt;
 }
 
 void Blueprints::build(Chunk& chunk, const Blueprint& blueprint, Cell corner)
@@ -142,7 +134,7 @@ void Blueprints::build(Chunk& chunk, const Blueprint& blueprint, Cell corner)
         {
             const std::string& row = blueprint.floors[y][z];
             for (int x = 0; x < int(row.size()); ++x)
-                if (row[x] != ' ')
-                    chunk.set(corner + Cell{x, y, z}, fromLetter(row[x]));
+                if (const auto block = fromLetter(row[x]))
+                    chunk.set(corner + Cell{x, y, z}, *block);
         }
 }

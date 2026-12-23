@@ -305,7 +305,8 @@ void Renderer::draw(const Scene& scene, int windowWidth, int windowHeight)
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_DEPTH_TEST);
 
-    keepFast();
+    if (!scene.paused) // a resting graphics card is slow, which says nothing about the game
+        keepFast();
     const bool timeThisFrame = !timing;
     if (timeThisFrame)
         glBeginQuery(GL_TIME_ELAPSED, timer);

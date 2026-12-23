@@ -1,5 +1,5 @@
 #include "Slime.h"
-#include "Game.h"
+#include "game/Game.h"
 
 namespace
 {
@@ -36,6 +36,12 @@ void Slime::update(Game& game, float dt)
     if (onGround && !wasOnGround)
         squash = -1;
     squash = approach(squash, onGround ? 0 : std::clamp(std::abs(velocity.y) / HopUp, 0.f, 1.f), 5 * dt);
+}
+
+void Slime::onHit(Game& game)
+{
+    if (game.give(Thing::SlimeBall, 3))
+        gone = true;
 }
 
 // Would the next hop land on dry ground that isn't far below?

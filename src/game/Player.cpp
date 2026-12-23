@@ -1,6 +1,6 @@
 #include "Player.h"
-#include "Controls.h"
 #include "Game.h"
+#include "content/Controls.h"
 
 namespace
 {
@@ -16,9 +16,8 @@ constexpr float HandInterval = 0.22f; // delay between blocks while holding the 
 Player::Player(Vec3 position) : Entity(position, Width, Height)
 {
     stepHeight = 1;
-    for (const auto& [block, count] : {Item{Block::Planks, 64}, Item{Block::Bricks, 64}, Item{Block::Stone, 64}, Item{Block::Glass, 32},
-                                       Item{Block::Lamp, 16}, Item{Block::Mirror, 16}})
-        inventory.add(block, count);
+    for (const auto& [item, count] : startingItems())
+        inventory.add(item, count);
 }
 
 void Player::respawnAt(Vec3 place)
@@ -83,51 +82,70 @@ void Player::useHands(Game& game, float dt)
     inventory.select(inventory.selectedSlot() - input.wheel);
     if (input.pressed(Controls::Torch))
         torchOn = !torchOn;
+    discardCooldown -= dt;
+    if (input.pressed(Controls::Discard) || (input.down(Controls::Discard) && discardCooldown <= 0))
+    {
+        discardCooldown = input.pressed(Controls::Discard) ? 0.4f : 0.03f; // one at first, then quickly
+        inventory.useSelected();
+    }
 
-    target = game.world.raycast(eye(position), lookDirection(), Reach);
+    target = game.world.raycast(eyePosition(), lookDirection(), Reach);
 
     // Clicking acts at once, holding the button repeats.
     handCooldown -= dt;
     const auto acts = [&](Button button) { return input.pressed(button) || (input.down(button) && handCooldown <= 0); };
-    const bool breaking = acts(Controls::Break), placing = acts(Controls::Place);
-    if (breaking || placing)
+    const bool hitting = acts(Controls::Break), placing = acts(Controls::Place);
+    if (hitting || placing)
         handCooldown = HandInterval;
+
+    if (hitting)
+        hit(game);
+    else if (placing)
+    {
+        if (const Item held = inventory.selectedItem(); held && typeOf(held).onUse && typeOf(held).onUse(game))
+            inventory.useSelected();
+    }
+    else if (target && input.pressed(Controls::Use))
+        if (const auto use = typeOf(game.world.get(target->cell)).onUse)
+            use(game, target->cell);
+}
+
+// Hits the creature in front of us, or breaks the block if there is none.
+void Player::hit(Game& game)
+{
+    Entity* closest = nullptr;
+    float distance = target ? target->distance : Reach;
+    for (const auto& entity : game.entities)
+        if (const float away = entity->bounds().hitBy(eyePosition(), lookDirection()); entity.get() != this && away < distance)
+        {
+            closest = entity.get();
+            distance = away;
+        }
+    if (closest)
+        return closest->onHit(game);
 
     if (!target)
         return;
-    if (breaking)
-        breakBlock(game);
-    else if (placing)
-        placeBlock(game);
-    else if (const auto use = typeOf(game.world.get(target->cell)).onUse; use && input.pressed(Controls::Use))
-        use(game, target->cell);
-}
-
-void Player::breakBlock(Game& game)
-{
     const BlockType& type = typeOf(game.world.get(target->cell));
     if (!type.breakable)
         return;
-    inventory.add(type.drops == Block::Air ? type.id : type.drops);
-
-    bool floods = false; // water runs in from the sides and from above
-    for (const Cell side : {Cell{1, 0, 0}, Cell{-1, 0, 0}, Cell{0, 0, 1}, Cell{0, 0, -1}, Cell{0, 1, 0}})
-        floods |= game.world.get(target->cell + side) == Block::Water;
-    game.world.set(target->cell, floods ? Block::Water : Block::Air);
+    game.world.remove(target->cell);
+    game.give(type.drops ? type.drops : type.id);
 }
 
-void Player::placeBlock(Game& game)
+bool Player::placeSelectedBlock(Game& game)
 {
-    const Block block = inventory.selectedBlock();
+    if (!target)
+        return false;
     const Cell place = target->cell + target->normal;
-    if (block == Block::Air || game.world.solid(place))
-        return;
+    if (game.world.solid(place))
+        return false;
     for (const auto& entity : game.entities)
         if (entity->bounds().overlaps(place))
-            return;
+            return false;
+    const Block block = inventory.selectedItem().block();
     game.world.set(place, block);
-    if (game.world.get(place) == block)
-        inventory.useSelected();
+    return game.world.get(place) == block;
 }
 
 Vec3 Player::eye(Vec3 feet) const

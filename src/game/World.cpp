@@ -9,6 +9,24 @@ constexpr Cell ChunkSize{Chunk::Size, Chunk::Height, Chunk::Size};
 Cell chunkCorner(Cell cell) { return {cell.x & ~(Chunk::Size - 1), 0, cell.z & ~(Chunk::Size - 1)}; }
 }
 
+float Box::hitBy(Vec3 from, Vec3 direction) const
+{
+    float enter = 0, leave = INFINITY;
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        if (std::abs(direction[axis]) < 1e-6f)
+        {
+            if (from[axis] < min[axis] || from[axis] > max[axis])
+                return INFINITY;
+            continue;
+        }
+        const float a = (min[axis] - from[axis]) / direction[axis], b = (max[axis] - from[axis]) / direction[axis];
+        enter = std::max(enter, std::min(a, b));
+        leave = std::min(leave, std::max(a, b));
+    }
+    return enter <= leave ? enter : INFINITY;
+}
+
 World::World(unsigned seed) : generator(seed)
 {
     voxels.size = {ViewSize, Height, ViewSize};
@@ -167,6 +185,14 @@ void World::set(Cell cell, Block block)
         lamps.push_back(cell);
 }
 
+void World::remove(Cell cell)
+{
+    for (const Cell side : {Cell{1, 0, 0}, Cell{-1, 0, 0}, Cell{0, 0, 1}, Cell{0, 0, -1}, Cell{0, 1, 0}})
+        if (const Block neighbour = get(cell + side); typeOf(neighbour).liquid)
+            return set(cell, neighbour);
+    set(cell, Block::Air);
+}
+
 bool World::overlapsSolid(const Box& box) const
 {
     const Cell low = cellAt(box.min), high = cellAt(box.max);
@@ -199,7 +225,7 @@ std::optional<World::Target> World::raycast(Vec3 from, Vec3 direction, float rea
     for (float distance = 0; distance <= reach;)
     {
         if (loaded(cell) && solid(cell))
-            return Target{cell, normal};
+            return Target{cell, normal, distance};
 
         const Vec3 corner = cell.corner();
         int axis = 0;
