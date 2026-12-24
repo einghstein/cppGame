@@ -30,6 +30,7 @@ private:
     Id buffers[4]{};                  // looks, shapes, objects, lights
     Id blockTexture = 0, brickTexture = 0;
     Cell blocksAllocated;
+    std::vector<std::uint8_t> usedBricks; // 1 = there is a block in it
     Id albedo = 0, light = 0, sharp = 0;
     Id surface[2]{}, history[2]{}, smooth[2]{}; // this frame and the previous one
 

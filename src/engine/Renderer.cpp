@@ -12,16 +12,50 @@ namespace
 {
 constexpr int BrickSize = 8;          // must match trace.frag
 constexpr int FirstShapeLook = 256;   // must match trace.frag
+constexpr std::size_t MostObjects = 1024, MostLights = 1024; // must match trace.frag
 
 // Memory layouts shared with trace.frag
 struct GpuLook { Vec3 color; float glow; Vec3 top; float mirror; float clear, murk, grain, pattern; };
-struct GpuShape { Vec3 center; float cosYaw; Vec3 half; float sinYaw; int look, round, pad[2]; };
-struct GpuObject { Vec3 center; float radius; int first, end, hidden, allGlows; };
-struct GpuLight { Vec3 position; float size; Vec3 color; float pad; };
+struct GpuShape { Vec3 center; float cosYaw; Vec3 half; float sinYaw; int look, round, glows, pad; };
+struct GpuObject { Vec3 center; float radius; int first, end, hidden, pad; };
+struct GpuLight { Vec3 position; float size; Vec3 color; float brightness; };
 
 GpuLook toGpu(const Material& m)
 {
     return {m.color, m.glow, m.topColor.x < 0 ? m.color : m.topColor, m.mirror, m.clear, m.murk, m.grain, float(m.pattern)};
+}
+
+// For every brick, how many bricks away the nearest used one is: rays can leap over everything closer
+// than that. Sideways the grid wraps around, just like the blocks in it. Each row of bricks is kept in
+// the bits of one number, so that letting the used ones grow by one in every direction is quick.
+std::vector<std::uint8_t> distances(const std::vector<std::uint8_t>& used, Cell size)
+{
+    constexpr int Furthest = 8;
+    std::vector<std::uint8_t> distance(used.size(), 0);
+    const std::size_t across = std::size_t(size.x);
+    std::vector<std::uint64_t> near(std::size_t(size.y * size.z)), next(near.size());
+    for (std::size_t row = 0; row < near.size(); ++row)
+        for (std::size_t x = 0; x < across; ++x)
+            near[row] |= std::uint64_t(used[row * across + x]) << x;
+    for (int step = 0; step < Furthest; ++step)
+    {
+        for (std::size_t row = 0; row < near.size(); ++row)
+            for (std::uint64_t x = 0, away = ~near[row]; away && x < across; ++x, away >>= 1)
+                distance[row * across + x] += std::uint8_t(away & 1);
+        for (std::uint64_t& row : near)
+            row |= row << 1 | row >> 1 | row << (size.x - 1) | row >> (size.x - 1);
+        for (int z = 0; z < size.z; ++z)
+            for (int y = 0; y < size.y; ++y)
+            {
+                std::uint64_t all = 0;
+                for (int nearZ = z - 1; nearZ <= z + 1; ++nearZ)
+                    for (int nearY = std::max(y - 1, 0); nearY <= std::min(y + 1, size.y - 1); ++nearY)
+                        all |= near[std::size_t(nearY + size.y * (nearZ & (size.z - 1)))];
+                next[std::size_t(y + size.y * z)] = all;
+            }
+        near.swap(next);
+    }
+    return distance;
 }
 
 std::string readFile(const std::filesystem::path& path)
@@ -54,6 +88,17 @@ void uploadBuffer(GLuint buffer, int binding, const std::vector<T>& items)
     glBufferData(GL_SHADER_STORAGE_BUFFER, GLsizeiptr(std::max<std::size_t>(items.size(), 1) * sizeof(T)),
                  items.empty() ? &none : items.data(), GL_STREAM_DRAW);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, GLuint(binding), buffer);
+}
+
+// Small and quick to read, but always as large as the shader says. What does not fit is left out.
+template <class T>
+void uploadUniforms(GLuint buffer, int binding, std::vector<T>& items, std::size_t most)
+{
+    items.resize(std::min(items.size(), most));
+    glBindBuffer(GL_UNIFORM_BUFFER, buffer);
+    glBufferData(GL_UNIFORM_BUFFER, GLsizeiptr(most * sizeof(T)), nullptr, GL_STREAM_DRAW);
+    glBufferSubData(GL_UNIFORM_BUFFER, 0, GLsizeiptr(items.size() * sizeof(T)), items.data());
+    glBindBufferBase(GL_UNIFORM_BUFFER, GLuint(binding), buffer);
 }
 
 void set(GLuint program, const char* name, int v) { glUniform1i(glGetUniformLocation(program, name), v); }
@@ -182,6 +227,7 @@ void Renderer::uploadBlocks(Voxels& voxels)
         glBindTexture(GL_TEXTURE_3D, brickTexture);
         glTexImage3D(GL_TEXTURE_3D, 0, GL_R8UI, bricks.x, bricks.y, bricks.z, 0, GL_RED_INTEGER, GL_UNSIGNED_BYTE, nullptr);
         voxels.changed = {{{0, 0, 0}, size}};
+        usedBricks.assign(std::size_t(bricks.x * bricks.y * bricks.z), 0);
     }
 
     const auto brickUsed = [&](Cell corner) -> std::uint8_t
@@ -196,36 +242,52 @@ void Renderer::uploadBlocks(Voxels& voxels)
         return 0;
     };
 
+    // Only whole bricks are sent, and empty ones never: rays don't look into them.
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, size.x);
+    glPixelStorei(GL_UNPACK_IMAGE_HEIGHT, size.y);
+    glBindTexture(GL_TEXTURE_3D, blockTexture);
+    bool otherBricks = false;
     for (const auto& [corner, area] : voxels.changed)
     {
         const Cell at{corner.x & (size.x - 1), corner.y & (size.y - 1), corner.z & (size.z - 1)};
-        glPixelStorei(GL_UNPACK_ROW_LENGTH, size.x);
-        glPixelStorei(GL_UNPACK_IMAGE_HEIGHT, size.y);
-        glBindTexture(GL_TEXTURE_3D, blockTexture);
-        glTexSubImage3D(GL_TEXTURE_3D, 0, at.x, at.y, at.z, area.x, area.y, area.z, GL_RED_INTEGER, GL_UNSIGNED_BYTE, &voxels.ids[voxels.index(at)]);
-
         const Cell first{at.x / BrickSize, at.y / BrickSize, at.z / BrickSize};
         const Cell last{(at.x + area.x - 1) / BrickSize, (at.y + area.y - 1) / BrickSize, (at.z + area.z - 1) / BrickSize};
-        const Cell count = last - first + Cell{1, 1, 1};
-        std::vector<std::uint8_t> used;
-        for (int z = first.z; z <= last.z; ++z)
-            for (int y = first.y; y <= last.y; ++y)
+        int low = bricks.y, high = -1; // the used ones
+        for (int y = first.y; y <= last.y; ++y)
+            for (int z = first.z; z <= last.z; ++z)
                 for (int x = first.x; x <= last.x; ++x)
-                    used.push_back(brickUsed({x * BrickSize, y * BrickSize, z * BrickSize}));
-        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-        glPixelStorei(GL_UNPACK_IMAGE_HEIGHT, 0);
-        glBindTexture(GL_TEXTURE_3D, brickTexture);
-        glTexSubImage3D(GL_TEXTURE_3D, 0, first.x, first.y, first.z, count.x, count.y, count.z, GL_RED_INTEGER, GL_UNSIGNED_BYTE, used.data());
+                {
+                    std::uint8_t& known = usedBricks[std::size_t(x + bricks.x * (y + bricks.y * z))];
+                    const std::uint8_t used = brickUsed({x * BrickSize, y * BrickSize, z * BrickSize});
+                    otherBricks |= known != used;
+                    known = used;
+                    if (used)
+                    {
+                        low = std::min(low, y);
+                        high = y;
+                    }
+                }
+        const Cell from{first.x * BrickSize, low * BrickSize, first.z * BrickSize};
+        if (high >= low)
+            glTexSubImage3D(GL_TEXTURE_3D, 0, from.x, from.y, from.z, (last.x - first.x + 1) * BrickSize, (high - low + 1) * BrickSize, (last.z - first.z + 1) * BrickSize,
+                            GL_RED_INTEGER, GL_UNSIGNED_BYTE, &voxels.ids[voxels.index(from)]);
     }
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glPixelStorei(GL_UNPACK_IMAGE_HEIGHT, 0);
     voxels.changed.clear();
+    if (otherBricks)
+    {
+        glBindTexture(GL_TEXTURE_3D, brickTexture);
+        glTexSubImage3D(GL_TEXTURE_3D, 0, 0, 0, 0, bricks.x, bricks.y, bricks.z, GL_RED_INTEGER, GL_UNSIGNED_BYTE, distances(usedBricks, bricks).data());
+    }
 }
 
 void Renderer::uploadScene(const Scene& scene)
 {
     std::vector<GpuLook> looks;
     std::vector<GpuShape> shapes;
-    std::vector<GpuObject> objects;
+    std::vector<GpuObject> objects, glowing; // what only glows does not block light
     std::vector<GpuLight> lights;
 
     for (const Material& look : scene.blockLooks)
@@ -234,7 +296,7 @@ void Renderer::uploadScene(const Scene& scene)
 
     for (const Shape& s : scene.shapes)
     {
-        shapes.push_back({s.center - origin, std::cos(s.yaw), s.half, std::sin(s.yaw), int(looks.size()), s.round, {}});
+        shapes.push_back({s.center - origin, std::cos(s.yaw), s.half, std::sin(s.yaw), int(looks.size()), s.round, s.look.glow > 0, 0});
         looks.push_back(toGpu(s.look));
     }
     for (std::size_t i = 0; i < scene.objects.size(); ++i)
@@ -254,17 +316,20 @@ void Renderer::uploadScene(const Scene& scene)
             radius = std::max(radius, length(scene.shapes[s].center - origin - center) + length(scene.shapes[s].half));
             allGlows &= scene.shapes[s].look.glow > 0;
         }
-        objects.push_back({center, radius, first, end, scene.objects[i].hiddenFromCamera, allGlows});
+        (allGlows ? glowing : objects).push_back({center, radius, first, end, scene.objects[i].hiddenFromCamera, 0});
     }
+    const int opaque = int(objects.size());
+    objects.insert(objects.end(), glowing.begin(), glowing.end());
     for (const Light& l : scene.lights)
-        lights.push_back({l.position - origin, l.size, l.color, 0});
+        lights.push_back({l.position - origin, l.size, l.color, (l.color.x + l.color.y + l.color.z) * 0.33f});
 
     uploadBuffer(buffers[0], 0, looks);
     uploadBuffer(buffers[1], 1, shapes);
-    uploadBuffer(buffers[2], 2, objects);
-    uploadBuffer(buffers[3], 3, lights);
+    uploadUniforms(buffers[2], 2, objects, MostObjects);
+    uploadUniforms(buffers[3], 3, lights, MostLights);
     glUseProgram(traceProgram);
     set(traceProgram, "uObjectCount", int(objects.size()));
+    set(traceProgram, "uOpaqueCount", std::min(opaque, int(objects.size())));
     set(traceProgram, "uLightCount", int(lights.size()));
 }
 
@@ -335,6 +400,7 @@ void Renderer::draw(const Scene& scene, int windowWidth, int windowHeight)
     set(traceProgram, "uFrame", frame);
     set(traceProgram, "uTime", scene.time);
     set(traceProgram, "uOrigin", scene.voxels->origin);
+    set(traceProgram, "uGridSize", scene.voxels->size);
     set(traceProgram, "uHighlight", scene.highlight - scene.voxels->origin);
     set(traceProgram, "uSunDirection", normalize(scene.sky.sunDirection));
     set(traceProgram, "uSunColor", scene.sky.sunColor);

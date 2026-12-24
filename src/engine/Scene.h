@@ -28,7 +28,7 @@ struct Material
 // overwrites the land that went out of view on the opposite side.
 struct Voxels
 {
-    Cell size;                     // each a power of two, at least 8
+    Cell size;                     // each a power of two, 8 .. 512
     Cell origin;                   // multiples of 8
     std::vector<std::uint8_t> ids; // 0 = empty, otherwise an index into Scene::blockLooks
 
