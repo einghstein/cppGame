@@ -86,6 +86,7 @@ A name without an ending means a pair: the `.h` says what it offers, the `.cpp` 
 | `Renderer` | Sends the scene to the graphics card and keeps it fast |
 | `Speaker` | Calculates the sounds and plays them from where they happen |
 | `Fullscreen` | Switches fullscreen on and off |
+| `GraphicsCard` | Picks the fast graphics card if there are two |
 | `FontLoader` | Finds a font for the text |
 | `Paths.h` | Finds the project folder |
 | `shaders/trace.frag` | The raytracer: follows light rays for every pixel |

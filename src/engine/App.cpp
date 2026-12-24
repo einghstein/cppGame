@@ -1,9 +1,11 @@
 #include "App.h"
 #include "FontLoader.h"
 #include "Fullscreen.h"
+#include "GraphicsCard.h"
 #include "Renderer.h"
 #include "Speaker.h"
 #include <SFML/Graphics.hpp>
+#include <SFML/OpenGL.hpp>
 #include <csignal>
 #include <cstdlib>
 #include <iostream>
@@ -138,6 +140,7 @@ void drawHud(sf::RenderWindow& window, const sf::Font& font, const Scene& scene)
 
 int runApp(AppGame& game, const char* title, const char* executablePath)
 {
+    useFastGraphicsCard();
     sf::ContextSettings settings;
     settings.majorVersion = 4;
     settings.minorVersion = 5;
@@ -147,6 +150,7 @@ int runApp(AppGame& game, const char* title, const char* executablePath)
         std::cerr << "The game needs OpenGL 4.5, but this graphics card or driver only offers " << got.majorVersion << '.' << got.minorVersion << ".\n";
         return EXIT_FAILURE;
     }
+    std::cout << "Drawing with " << reinterpret_cast<const char*>(glGetString(GL_RENDERER)) << std::endl;
     window.setVerticalSyncEnabled(true);
     window.setKeyRepeatEnabled(false);
 
