@@ -28,12 +28,16 @@ constexpr Goal table[] = {
     {"Catch a fish", has<Thing::Fish>},
     {"Find coal in a cave or on a mountain", has<Thing::Coal>},
     {"Make a ladder and climb it", [](const Game& game) { return typeOf(game.world.get(cellAt(game.player.position))).climbable; }},
+    {"Cross the water in a boat", [](const Game& game) { return game.player.vehicle != nullptr; }},
     {"Find a crystal in a cave, or win one from a shade at night", has<Block::Crystal>},
     {"Make jelly out of slime balls", has<Block::Jelly>},
     {"Place the jelly and jump onto it from high up", [](const Game& game) { return game.player.velocity.y > 9; }},
+    {"Find the treasure below a ruin: there is a way down in the middle",
+     [](const Game& game) { return game.player.target && game.world.get(game.player.target->cell) == Block::TreasureChest; }},
     {"Find gold, deep under the ground", has<Thing::GoldLump>},
     {"Light a firework at night", [](const Game& game) { return game.dayNight.dark() && around<Firework>(game); }},
     {"Climb a mountain, 80 blocks high", [](const Game& game) { return game.player.position.y >= 80 && game.player.onGround; }},
+    {"Sail down from a mountain with a glider", [](const Game& game) { return game.player.gliding; }},
     {"Walk 1000 blocks away from where you started", [](const Game& game) { return length(game.player.position - game.startPosition) > 1000; }},
 };
 }

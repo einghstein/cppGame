@@ -4,6 +4,7 @@
 #include "game/Game.h"
 #include "content/Creatures.h"
 #include "content/Goals.h"
+#include "content/Boat.h"
 #include "content/Bomb.h"
 #include "content/Crumbs.h"
 #include "content/Firework.h"
@@ -14,6 +15,7 @@
 #include "content/Slime.h"
 #include "content/SlimeBall.h"
 #include "content/Sparks.h"
+#include "content/Treasure.h"
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -510,6 +512,204 @@ void movingThings()
     play(g, 0.02f, {Controls::hotbarSlot(8)});
     play(g, 0.02f, {Controls::Move});
     check(inventory.slotToMove() < 0, "an empty hand has nothing to move");
+}
+
+void chests()
+{
+    Arena g;
+    Inventory& inventory = g.player.inventory;
+    inventory = {};
+    inventory.put(0, {Block::Planks, 5});
+    inventory.put(1, {Block::Bricks, 7});
+    const Cell place = g.middle + Cell{0, 1, -2};
+    g.world.set(place, Block::Chest);
+    const auto holds = [&](int slot, Item item, int count) { return inventory.stacks()[std::size_t(slot)].count == count && (count == 0 || inventory.stacks()[std::size_t(slot)].item == item); };
+    const auto lies = [&](std::size_t slot, Item item, int count) { const Stack stack = g.chests.contentOf(place)[slot]; return stack.count == count && (count == 0 || stack.item == item); };
+    play(g, 0.02f, {Controls::Use});
+    play(g, 0.1f);
+    check(g.chests.opened().has_value(), "E opens a chest");
+    play(g, 0.3f, {Controls::Break});
+    check(lies(0, Block::Planks, 5) && holds(0, {}, 0), "a click puts what you hold into it");
+    inventory.put(0, {Block::Planks, 2});
+    play(g, 0.02f, {Controls::Place});
+    check(lies(0, Block::Planks, 7) && holds(0, {}, 0), "the same things go together");
+    play(g, 0.02f, {Controls::Break});
+    check(lies(0, {}, 0) && holds(0, Block::Planks, 7), "another click takes it out again");
+    play(g, 0.02f, {Controls::Break});
+    play(g, 0.02f, {Controls::hotbarSlot(1)});
+    play(g, 0.02f, {Controls::Break});
+    check(lies(0, Block::Planks, 7) && lies(1, Block::Bricks, 7) && g.world.get(place) == Block::Chest, "each slot has its own place in it");
+    play(g, 0.02f, {Controls::Use});
+    play(g, 0.02f);
+    check(!g.chests.opened(), "E closes it");
+    play(g, 0.02f, {Controls::Break});
+    g.spawn<Bomb>(place.corner() + Vec3{0.5f, 0, 1.5f}).onHit(g);
+    play(g, 0.3f);
+    check(g.world.get(place) == Block::Chest && lies(0, Block::Planks, 7), "a full chest can't be broken, not even by a bomb");
+    g.player.health = Player::MaxHealth;
+    g.placePlayer({0.5f, 0, 0.5f});
+    g.put({0, -1, 0}, Block::Stone);
+    play(g, 0.02f, {Controls::Use});
+    g.placePlayer({0.5f, 0, 12.5f});
+    g.put({0, -1, 12}, Block::Stone);
+    play(g, 0.05f);
+    check(!g.chests.opened(), "walking away closes it too");
+    g.chests.fill(place, {});
+    g.placePlayer({0.5f, 0, 0.5f});
+    play(g, 0.02f, {Controls::Break});
+    check(g.world.get(place) != Block::Chest && g.count(Block::Chest) == 1, "an empty one can be taken along");
+}
+
+void treasure()
+{
+    for (const Find& find : finds())
+        expect(find.item && find.least > 0 && find.most >= find.least && find.chance > 0 && find.chance <= 1, std::string(typeOf(find.item).name) + " can lie in a treasure chest");
+    std::set<int> seen;
+    bool never = true;
+    for (int i = 0; i < 300; ++i)
+    {
+        const auto all = randomTreasure();
+        never &= !all.empty() && all.size() <= std::size_t(Inventory::RowLength);
+        for (const Stack& stack : all)
+        {
+            seen.insert(stack.item.id);
+            for (const Find& find : finds())
+                never &= !(find.item == stack.item) || (stack.count >= find.least && stack.count <= find.most);
+        }
+    }
+    check(never && seen.size() == finds().size(), "treasure is never empty, fits into a chest, and holds everything now and then");
+
+    Arena g;
+    const Cell place = g.middle + Cell{0, 1, -2};
+    g.world.set(place, Block::TreasureChest);
+    play(g, 0.5f, {Controls::Break});
+    check(g.world.get(place) == Block::TreasureChest, "a treasure chest can't be broken before it is opened");
+    play(g, 0.02f, {Controls::Use});
+    check(g.world.get(place) == Block::Chest && g.chests.opened() && !g.chests.empty(place), "opening it shows what is inside");
+
+    // Follow the way down from the crystal of a ruin.
+    Game far(5);
+    std::optional<Cell> ruin;
+    const Cell start = cellAt(far.player.position);
+    for (int z = -240; z < 240 && !ruin; ++z)
+        for (int x = -240; x < 240 && !ruin; ++x)
+            for (int y = WorldGen::SeaLevel; y < 80 && !ruin; ++y)
+                if (const Cell cell{start.x + x, y, start.z + z}; far.world.get(cell) == Block::Crystal && far.world.get(cell - Cell{0, 1, 0}) == Block::Ladder)
+                    ruin = cell;
+    check(ruin.has_value(), "there is a ruin with a way down not far away");
+    if (!ruin)
+        return;
+    far.settings.set(Option::Danger, 0);
+    far.dig(*ruin);
+    far.player.respawnAt(ruin->corner() + Vec3{0.5f, 0, 0.5f});
+    far.player.yaw = Pi;
+    far.player.pitch = -1.3f;
+    play(far, 1.7f, {Controls::Forward});
+    far.player.pitch = -0.9f;
+    play(far, 0.1f);
+    const bool ahead = far.player.target && far.world.get(far.player.target->cell) == Block::TreasureChest;
+    check(ahead && far.player.position.y < float(ruin->y) - 5, "climbing down leads to a treasure chest");
+}
+
+// A pool in the arena, with its surface at the height of the floor plus `deep`.
+void fillPool(Arena& g, int deep)
+{
+    for (int y = 0; y <= deep; ++y)
+        for (int z = -20; z <= 20; ++z)
+            for (int x = -20; x <= 20; ++x)
+            {
+                const bool wall = std::abs(x) == 20 || std::abs(z) == 20;
+                g.put({x, y, z}, wall ? Block::Glass : y < deep ? Block::Water : Block::Air);
+            }
+}
+
+void boats()
+{
+    Arena g;
+    g.player.inventory.put(0, {Thing::Boat, 2});
+    g.player.inventory.select(0);
+    g.player.pitch = -0.5f;
+    play(g, 0.02f, {Controls::Place});
+    check(g.count(Thing::Boat) == 2 && countOf<Boat>(g) == 0, "a boat needs water");
+    fillPool(g, 3);
+    g.placePlayer({0.5f, 1.6f, 0.5f});
+    play(g, 0.02f, {Controls::Place});
+    check(g.count(Thing::Boat) == 1 && countOf<Boat>(g) == 1, "on water it can be set down");
+    Boat* boat = nullptr;
+    for (const auto& entity : g.entities)
+        if (auto* found = dynamic_cast<Boat*>(entity.get()))
+            boat = found;
+    if (!boat)
+        return;
+    play(g, 2);
+    const auto surface = [&] { return float(g.middle.y) + 3; };
+    check(std::abs(boat->position.y - surface()) < 0.3f, "it floats on the surface");
+
+    boat->position = g.middle.corner() + Vec3{0.5f, 2.9f, 10.5f};
+    boat->velocity = {};
+    g.player.respawnAt(boat->position + Vec3{0, 0, 2});
+    g.player.yaw = 0;
+    g.player.pitch = -0.7f;
+    play(g, 0.02f, {Controls::Use});
+    check(g.player.vehicle == boat, "E gets in");
+    g.player.pitch = 0;
+    const float from = g.where().z;
+    play(g, 2, {Controls::Forward});
+    check(from - g.where().z > 8 && std::abs(boat->position.y - surface()) < 0.3f && length(boat->position - g.player.position) < 1, "it carries you across the water, faster than swimming");
+    play(g, 3, {Controls::Forward});
+    check(g.where().z > -19 && !g.world.overlapsSolid(boat->bounds()), "the shore stops it");
+    play(g, 0.3f, {Controls::Break});
+    check(!boat->gone && g.player.vehicle == boat, "you can't take it away while you sit in it");
+    play(g, 0.02f, {Controls::Jump});
+    play(g, 0.1f);
+    check(!g.player.vehicle && g.where().y > 2.8f, "Space gets out");
+    play(g, 2);
+    check(g.player.inWater, "and then you swim");
+    g.player.respawnAt(boat->position + Vec3{0, 0, 2});
+    g.player.yaw = 0;
+    g.player.pitch = -0.7f;
+    play(g, 0.02f, {Controls::Use});
+    play(g, 0.02f, {Controls::Respawn});
+    play(g, 0.1f);
+    check(!g.player.vehicle, "going home leaves it behind");
+    const Vec3 left = boat->position, away = left + Vec3{3000, 0, 0};
+    g.world.loadAround(away);
+    g.player.respawnAt(g.world.standingPlace(away));
+    play(g, 2);
+    g.world.loadAround(left);
+    g.player.respawnAt(left);
+    play(g, 0.5f);
+    check(length(boat->position - left) < 0.2f, "it waits where you left it, however far you go");
+    g.player.respawnAt(boat->position + Vec3{0, 0, 2});
+    play(g, 0.02f, {Controls::Break});
+    check(countOf<Boat>(g) == 0 && g.count(Thing::Boat) == 2, "hitting it puts it back into the backpack");
+}
+
+void gliding()
+{
+    Arena g;
+    g.player.inventory.put(0, {Thing::Glider, 1});
+    g.player.inventory.select(0);
+    play(g, 0.02f, {Controls::Jump});
+    bool opened = false;
+    for (int i = 0; i < 80; ++i)
+    {
+        play(g, 0.01f);
+        opened |= g.player.gliding;
+    }
+    check(g.player.onGround && !opened, "a jump is too low for a glider");
+    g.placePlayer({0.5f, 14, 25.5f});
+    play(g, 1);
+    check(g.player.gliding && g.player.velocity.y > -2.5f, "holding one, you sink slowly");
+    play(g, 2, {Controls::Forward});
+    check(g.where().z < 25.5f - 14, "and sail forward");
+    play(g, 5);
+    check(g.player.onGround && !g.player.gliding && g.player.health == Player::MaxHealth, "it lands softly");
+    g.placePlayer({0.5f, 14, 0.5f});
+    play(g, 0.5f);
+    play(g, 0.02f, {Controls::hotbarSlot(5)});
+    play(g, 1.5f);
+    check(g.player.onGround && g.player.health < Player::MaxHealth, "letting go of it is a bad idea");
 }
 
 void ladders()
@@ -1123,7 +1323,9 @@ void buildingsAndPlants()
     for (const Blueprint* b : Blueprints::scattered())
     {
         bool even = true, known = true;
-        for (const auto& floor : b->floors)
+        auto all = b->floors;
+        all.insert(all.end(), b->cellar.begin(), b->cellar.end());
+        for (const auto& floor : all)
         {
             even &= int(floor.size()) == b->depth();
             for (const std::string& row : floor)
@@ -1433,6 +1635,10 @@ void savingAndLoading()
         g.goal = 3;
         g.home = g.player.position + Vec3{3, 0, 0};
         g.weather.set(true, 77);
+        g.chests.fill(nearFar, {Stack{Thing::Coal, 12}, Stack{}, Stack{Block::Wool, 3}});
+        g.chests.fill(nearHome, {Stack{Block::Gold, 1}});
+        g.spawn<Boat>(far + Vec3{0, 30, 0}).yaw = 0.75f;
+        g.spawn<Boat>(far + Vec3{5, 30, 0});
         g.dayNight.setHour(21.5f);
         check(g.save(), "a game can be saved");
     }
@@ -1444,6 +1650,9 @@ void savingAndLoading()
         check(p.inventory.selectedItem() == Block::Crystal && p.inventory.stacks()[8].count == 7 && p.inventory.stacks()[7].item == Thing::SlimeBall && p.inventory.stacks()[0].count == 64, "the inventory is back");
         check(std::abs(g.dayNight.hour() - 21.5f) < 0.001f, "the time of day is back");
         check(g.world.get(nearFar) == Block::Mirror, "blocks placed nearby are back");
+        const auto chest = g.chests.contentOf(nearFar);
+        check(chest[0].item == Thing::Coal && chest[0].count == 12 && chest[1].count == 0 && chest[2].count == 3 && g.chests.contentOf(nearHome)[0].item == Block::Gold && g.chests.contents.size() == 2, "chests still hold what was put into them");
+        check(countOf<Boat>(g) == 2 && g.entities[1]->yaw == 0.75f && length(g.entities[1]->position - far - Vec3{0, 30, 0}) < 0.001f, "boats wait where they were left");
         g.world.loadAround(home);
         check(g.world.get(nearHome) == Block::Lamp, "blocks placed far away are back");
         g.world.loadAround(far);
@@ -1539,7 +1748,7 @@ int main(int argc, char* argv[])
     const struct { const char* name; void (*run)(); } tests[] = {
         {"longWalk", longWalk}, {"farAway", farAway}, {"startingPlaces", startingPlaces}, {"savingAndLoading", savingAndLoading}, // the slow ones first
         {"walking", walking}, {"jumping", jumping}, {"walls", walls}, {"steps", steps}, {"falling", falling},
-        {"building", building}, {"upToTheSky", upToTheSky}, {"ledges", ledges}, {"digging", digging}, {"bits", bits}, {"backpack", backpack}, {"movingThings", movingThings}, {"ladders", ladders}, {"oresInTheGround", oresInTheGround}, {"bombs", bombs}, {"fireworks", fireworks}, {"map", map}, {"goalsInOrder", goalsInOrder}, {"nature", nature}, {"settings", settings}, {"doors", doors}, {"animals", animals}, {"bed", bed}, {"growing", growing}, {"weather", weather}, {"crafting", crafting},
+        {"building", building}, {"upToTheSky", upToTheSky}, {"ledges", ledges}, {"digging", digging}, {"bits", bits}, {"backpack", backpack}, {"movingThings", movingThings}, {"chests", chests}, {"treasure", treasure}, {"boats", boats}, {"gliding", gliding}, {"ladders", ladders}, {"oresInTheGround", oresInTheGround}, {"bombs", bombs}, {"fireworks", fireworks}, {"map", map}, {"goalsInOrder", goalsInOrder}, {"nature", nature}, {"settings", settings}, {"doors", doors}, {"animals", animals}, {"bed", bed}, {"growing", growing}, {"weather", weather}, {"crafting", crafting},
         {"health", health}, {"shades", shades}, {"sounds", sounds}, {"slimes", slimes}, {"slimeBalls", slimeBalls},
         {"blocksAndThings", blocksAndThings}, {"buildingsAndPlants", buildingsAndPlants}, {"everyRecipe", everyRecipe}, {"everyCreature", everyCreature},
         {"controls", controls}, {"screen", screen},

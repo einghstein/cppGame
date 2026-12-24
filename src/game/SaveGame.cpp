@@ -1,5 +1,6 @@
 #include "SaveGame.h"
 #include "Game.h"
+#include "content/Boat.h"
 #include "content/Goals.h"
 #include <fstream>
 #include <iomanip>
@@ -18,6 +19,17 @@ struct Saved
     void (*write)(std::ostream&, const Game&);
     void (*read)(std::istream&, Game&);
 };
+
+void writeStack(std::ostream& out, const Stack& stack) { out << stack.count << ' ' << std::quoted(typeOf(stack.item).name) << ' '; }
+
+Stack readStack(std::istream& in)
+{
+    int count = 0;
+    std::string name;
+    in >> count >> std::quoted(name);
+    const Item item = itemNamed(name);
+    return item && count > 0 ? Stack{item, count} : Stack{}; // items that no longer exist are left out
+}
 
 // To remember something new, add an entry. Lines missing from older files are simply skipped.
 const Saved table[] = {
@@ -81,17 +93,45 @@ const Saved table[] = {
      [](std::ostream& out, const Game& game)
      {
          for (const Stack& stack : game.player.inventory.stacks())
-             out << stack.count << ' ' << std::quoted(typeOf(stack.item).name) << ' ';
+             writeStack(out, stack);
      },
      [](std::istream& in, Game& game)
      {
          for (int slot = 0; slot < Inventory::SlotCount && !(in >> std::ws).eof(); ++slot)
+             game.player.inventory.put(slot, readStack(in));
+     }},
+    {"boats", // where they are and which way they point
+     [](std::ostream& out, const Game& game)
+     {
+         for (const auto& entity : game.entities)
+             if (dynamic_cast<const Boat*>(entity.get()))
+                 out << entity->position.x << ' ' << entity->position.y << ' ' << entity->position.z << ' ' << entity->yaw << ' ';
+     },
+     [](std::istream& in, Game& game)
+     {
+         for (Vec3 place; !(in >> std::ws).eof() && in >> place.x >> place.y >> place.z;)
+             in >> game.spawn<Boat>(place).yaw;
+     }},
+    {"chests", // where they are and what is in them
+     [](std::ostream& out, const Game& game)
+     {
+         for (const auto& [place, slots] : game.chests.contents)
          {
-             int count = 0;
-             std::string name;
-             in >> count >> std::quoted(name);
-             if (const Item item = itemNamed(name); item && count > 0) // items that no longer exist are left out
-                 game.player.inventory.put(slot, {item, count});
+             out << place.x << ' ' << place.y << ' ' << place.z << ' ';
+             for (const Stack& stack : slots)
+                 writeStack(out, stack);
+         }
+     },
+     [](std::istream& in, Game& game)
+     {
+         while (in && !(in >> std::ws).eof())
+         {
+             Cell place;
+             Chests::Slots slots;
+             in >> place.x >> place.y >> place.z;
+             for (Stack& stack : slots)
+                 stack = readStack(in);
+             game.chests.fill(place, slots);
          }
      }},
 };

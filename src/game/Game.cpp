@@ -170,15 +170,21 @@ bool Game::give(Item item, int count)
     return false;
 }
 
-void Game::dig(Cell cell)
+bool Game::dig(Cell cell)
 {
     const BlockType& type = typeOf(world.get(cell));
     if (!type.breakable)
-        return;
+        return false;
+    if (!chests.empty(cell))
+    {
+        hud.say("There is something in this chest. Empty it first.", 4);
+        return false;
+    }
     world.remove(cell);
     give(type.drops ? type.drops : type.id);
     if (type.sometimes && randomBetween(0, 1) < SometimesChance)
         give(type.sometimes);
+    return true;
 }
 
 void Game::tick(const Input& newInput)
@@ -191,6 +197,7 @@ void Game::tick(const Input& newInput)
         goHome();
     crafting.update(*this, TickSeconds);
     map.update(*this);
+    chests.update(*this);
 
     // By index, because update() may spawn new entities.
     for (std::size_t i = 0; i < entities.size(); ++i)

@@ -22,7 +22,7 @@ inline constexpr Control Sprint{Key::LShift, "Shift", "run"};
 
 inline constexpr Control Break{Mouse::Left, "Left click", "break a block, hit a creature"};
 inline constexpr Control Place{Mouse::Right, "Right click", "place a block, use what you hold"};
-inline constexpr Control Use{Key::E, "E", "use a door, lamp or bed"};
+inline constexpr Control Use{Key::E, "E", "use a door, lamp, bed, chest or boat"};
 inline constexpr Control Backpack{Key::Tab, "Tab", "next row of your backpack"};
 inline constexpr Control Move{Key::G, "G", "move what you hold, G again puts it down"};
 inline constexpr Control Discard{Key::Q, "Q", "throw away what you hold, hold for more"};

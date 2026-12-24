@@ -1,11 +1,29 @@
 #include "BlockActions.h"
 #include "Shade.h"
+#include "Treasure.h"
 
 namespace
 {
 constexpr float ShadesKeepAwake = 12, LampProtects = 6; // metres
 constexpr float WakeUp = 7;           // o'clock
 constexpr float GrowChance = 0.35f;   // each time a seed is looked at, about once a minute
+}
+
+void BlockActions::openChest(Game& game, Cell chest)
+{
+    game.chests.open(chest);
+    game.sound(Sound::Door, chest.center());
+}
+
+void BlockActions::openTreasure(Game& game, Cell chest)
+{
+    Chests::Slots slots;
+    const std::vector<Stack> treasure = randomTreasure();
+    std::copy_n(treasure.begin(), std::min(treasure.size(), slots.size()), slots.begin());
+    game.world.set(chest, Block::Chest);
+    game.chests.fill(chest, slots);
+    game.sound(Sound::Reached, chest.center());
+    openChest(game, chest);
 }
 
 void BlockActions::sleep(Game& game, Cell)

@@ -1,5 +1,6 @@
 #include "Items.h"
 #include "Blocks.h"
+#include "Boat.h"
 #include "Bomb.h"
 #include "Firework.h"
 #include "SlimeBall.h"
@@ -38,6 +39,32 @@ bool launch(Game& game)
     return true;
 }
 
+// Puts a boat on the water we look at.
+bool putAfloat(Game& game)
+{
+    constexpr float Reach = 5, Step = 0.25f;
+    const Player& player = game.player;
+    for (float distance = Step; distance < Reach; distance += Step)
+    {
+        const Vec3 place = player.eyePosition() + player.lookDirection() * distance;
+        if (game.world.liquid(cellAt(place)))
+        {
+            Boat& boat = game.spawn<Boat>(Vec3{place.x, std::floor(place.y) + 0.9f, place.z});
+            boat.yaw = player.yaw;
+            if (!game.world.overlapsSolid(boat.bounds()))
+            {
+                game.sound(Sound::Splash, place, 0.5f);
+                return true;
+            }
+            boat.gone = true;
+        }
+        if (game.world.solid(cellAt(place)))
+            break;
+    }
+    game.hud.say("A boat needs open water.");
+    return false;
+}
+
 template <int Health>
 bool eat(Game& game)
 {
@@ -71,6 +98,8 @@ constexpr ItemType table[] = {
     {.id = Thing::GoldLump, .name = "Gold lump", .color = {0.95f, 0.62f, 0.12f}},
     {.id = Thing::Bomb, .name = "Bomb", .color = {0.08f, 0.08f, 0.1f}, .onUse = throwIt<Bomb>},
     {.id = Thing::Firework, .name = "Firework", .color = {0.8f, 0.1f, 0.2f}, .onUse = launch},
+    {.id = Thing::Glider, .name = "Glider", .color = {0.80f, 0.77f, 0.70f}, .glides = true},
+    {.id = Thing::Boat, .name = "Boat", .color = {0.36f, 0.20f, 0.09f}, .onUse = putAfloat},
 };
 static_assert(describesEvery<Thing>(table), "every Thing needs exactly one entry in this table");
 

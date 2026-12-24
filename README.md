@@ -17,7 +17,7 @@ Press **Esc** in the game to pause, see all controls and change settings. `run.s
 
 The code has three parts. Most of the time you only need the first:
 
-- **`src/content/`** is what exists: blocks, items, recipes, goals, creatures, sounds, landscapes, ores, buildings, controls, settings. Mostly tables you add lines to.
+- **`src/content/`** is what exists: blocks, items, recipes, goals, creatures, sounds, landscapes, ores, treasure, buildings, controls, settings. Mostly tables you add lines to.
 - **`src/game/`** is the rules: how walking, digging, making things, health, the world and saving work.
 - **`src/engine/`** is the window, the input, the raytracer and the speaker. You rarely need to touch it.
 
@@ -32,7 +32,7 @@ A name without an ending means a pair: the `.h` says what it offers, the `.cpp` 
 | File | What it does |
 |---|---|
 | `Blocks` | Every block: its name, look, sound, what it drops, and what it does |
-| `BlockActions` | What blocks can do: switch, open, let you sleep, grow into a tree, spread grass |
+| `BlockActions` | What blocks can do: switch, open, let you sleep, grow, spread |
 | `Items` | Things to carry that are not blocks, and what a new player starts with |
 | `Recipes` | What can be made out of what |
 | `Goals` | What the game suggests you do next, one after the other |
@@ -41,12 +41,14 @@ A name without an ending means a pair: the `.h` says what it offers, the `.cpp` 
 | `Shade` | The dangerous ghost that flies at night and avoids lamps |
 | `Firefly` | A floating light. The shortest creature to copy |
 | `SlimeBall`, `Bomb`, `Firework` | Things to throw or light. Copy one for anything else that flies |
+| `Boat` | Copy it for anything else to ride |
 | `Crumbs`, `Sparks` | The bits that fly when a block breaks or something bursts |
 | `Sounds` | Every sound, in numbers. There are no sound files |
 | `Biomes` | Landscapes: climate, ground, hills, plants, weather, sounds |
 | `Ores` | What hides in the stone: how much, and how deep |
+| `Treasure` | What can lie in a treasure chest |
 | `Plants` | Functions that grow a tree or a cactus |
-| `Blueprints` | Buildings, drawn floor by floor with letters |
+| `Blueprints` | Buildings and their cellars, drawn floor by floor with letters |
 | `Controls.h` | Every key and mouse button |
 | `Options` | The settings on the pause screen, with their limits |
 | `Table.h` | A check that nothing was forgotten in a table |
@@ -61,8 +63,9 @@ A name without an ending means a pair: the `.h` says what it offers, the `.cpp` 
 | `Chunk.h` | A 16 × 16 piece of land, made and saved as one |
 | `Noise`, `Random.h` | Random numbers: always the same for a place, or new every time |
 | `Entity` | The base of everything that is not a block: gravity, water, collisions |
-| `Player` | Looking, walking, climbing, breaking, placing, health, your hand and body |
+| `Player` | Looking, walking, climbing, gliding, breaking, placing, health, your body |
 | `Inventory` | Three rows of ten slots, and moving things between them |
+| `Chests` | What lies in every chest, and the one that is open |
 | `Crafting` | The list of recipes: choosing one and making it |
 | `Repeat.h` | Lets a held button act again and again |
 | `DayNight` | Time of day, sun and moon, sky colours |
@@ -106,7 +109,7 @@ A name without an ending means a pair: the `.h` says what it offers, the `.cpp` 
 | A block | Add its name in `Blocks.h` and a line in the table in `Blocks.cpp` |
 | A block that does something | Write a function in `BlockActions` and give it to the block: `onUse` for E, `asTimePasses` for changing by itself |
 | An item | The same in `Items.h` and `Items.cpp`. `onUse` is what a right click does |
-| A recipe or a goal | Add a line in `Recipes.cpp` or `Goals.cpp` |
+| A recipe, a goal or treasure | Add a line in `Recipes.cpp`, `Goals.cpp` or `Treasure.cpp` |
 | A sound | Add its name in `Sounds.h` and a line in `Sounds.cpp`, then play it with `game.sound(Sound::Yours, place)` |
 | A creature | Copy the one closest to it, then add a line in `Creatures.cpp` |
 | A landscape or an ore | Add a line in `Biomes.cpp` or `Ores.cpp`; a new plant goes in `Plants` |

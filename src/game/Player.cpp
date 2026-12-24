@@ -7,7 +7,9 @@ namespace
 {
 constexpr float Width = 0.6f, Height = 1.8f, EyeHeight = 1.62f;
 constexpr float WalkSpeed = 4.6f, SprintSpeed = 7.5f, SwimSpeed = 3.2f, ClimbSpeed = 3.5f;
-constexpr float GroundGrip = 55, AirGrip = 14, WaterGrip = 16, LadderGrip = 90; // how quickly speed changes
+constexpr float GroundGrip = 55, AirGrip = 14, WaterGrip = 16, LadderGrip = 90, GlideGrip = 40; // how quickly speed changes
+constexpr float GlideSpeed = 10, GlideFall = 2.2f;
+constexpr float GlideFrom = 8.8f;     // the glider opens at this speed: after falling further than a jump
 constexpr float JumpSpeed = 8.4f;     // enough to clear one block, not two
 constexpr float JumpGrace = 0.1f;     // you can still jump this long after walking off an edge
 constexpr float Reach = 5;
@@ -29,15 +31,24 @@ void Player::respawnAt(Vec3 place)
 {
     position = previousPosition = place;
     velocity = {};
+    vehicle = nullptr;
 }
 
 void Player::update(Game& game, float dt)
 {
     const bool wasInWater = inWater;
     look(game);
-    const bool onLadder = typeOf(game.world.get(cellAt(position))).climbable || typeOf(game.world.get(cellAt(bounds().center()))).climbable;
-    move(game.input, onLadder, dt);
-    applyPhysics(game.world, dt);
+    if (vehicle)
+    {
+        onGround = inWater = gliding = false;
+        landed = steppedUp = 0;
+    }
+    else
+    {
+        const bool onLadder = typeOf(game.world.get(cellAt(position))).climbable || typeOf(game.world.get(cellAt(bounds().center()))).climbable;
+        move(game.input, onLadder, dt);
+        applyPhysics(game.world, dt);
+    }
     if (inWater && !wasInWater && velocity.y < -3)
         game.sound(Sound::Splash, position, -velocity.y / 15);
 
@@ -85,20 +96,27 @@ void Player::look(const Game& game)
     pitch = std::clamp(pitch - game.input.lookY * speed, -1.55f, 1.55f);
 }
 
-void Player::move(const Input& input, bool onLadder, float dt)
+Vec3 Player::wishedDirection(const Input& input) const
 {
     Vec3 wish;
     if (input.down(Controls::Forward)) wish += directionFrom(yaw, 0);
     if (input.down(Controls::Back)) wish -= directionFrom(yaw, 0);
     if (input.down(Controls::Right)) wish += directionFrom(yaw + Pi / 2, 0);
     if (input.down(Controls::Left)) wish -= directionFrom(yaw + Pi / 2, 0);
+    return normalize(wish);
+}
 
-    const float topSpeed = inWater ? SwimSpeed : input.down(Controls::Sprint) ? SprintSpeed : WalkSpeed;
+void Player::move(const Input& input, bool onLadder, float dt)
+{
+    gliding = typeOf(inventory.selectedItem()).glides && !onGround && !inWater && !onLadder && (gliding || velocity.y < -GlideFrom);
+    const float topSpeed = inWater ? SwimSpeed : gliding ? GlideSpeed : input.down(Controls::Sprint) ? SprintSpeed : WalkSpeed;
     const float grip = inWater ? WaterGrip : onGround ? GroundGrip : AirGrip;
-    const Vec3 change = normalize(wish) * topSpeed - Vec3{velocity.x, 0, velocity.z};
+    const Vec3 change = wishedDirection(input) * topSpeed - Vec3{velocity.x, 0, velocity.z};
     velocity += normalize(change) * std::min(length(change), grip * dt);
 
-    gravity = onLadder ? 0 : 1;
+    gravity = onLadder || gliding ? 0 : 1;
+    if (gliding)
+        velocity.y = approach(velocity.y, -GlideFall, GlideGrip * dt);
     if (onLadder) // up with Jump, or wherever we look while walking. Otherwise we hold on
     {
         const float up = input.down(Controls::Jump) ? 1 : input.down(Controls::Forward) ? std::sin(pitch) : 0;
@@ -136,8 +154,12 @@ void Player::useHands(Game& game, float dt)
     }
     if (!game.crafting.isOpen())
         inventory.selectInRow(inventory.selectedSlot() - inventory.rowStart() - input.wheel);
-    if (game.crafting.isOpen() || game.map.isOpen())
+    if (game.crafting.isOpen() || game.map.isOpen() || game.chests.opened())
+    {
+        if (input.pressed(Controls::Use))
+            game.chests.close();
         return target.reset();
+    }
     if (discarding(input, Controls::Discard, dt))
         inventory.useSelected();
 
@@ -157,31 +179,49 @@ void Player::useHands(Game& game, float dt)
             inventory.useSelected();
         }
     }
-    else if (target && input.pressed(Controls::Use))
-        if (const auto use = typeOf(game.world.get(target->cell)).onUse)
-            use(game, target->cell);
+    else if (input.pressed(Controls::Use) || (vehicle && input.pressed(Controls::Jump)))
+        use(game);
+}
+
+void Player::use(Game& game)
+{
+    constexpr float GetUp = 0.5f, HopOut = 5;
+    if (vehicle)
+    {
+        vehicle = nullptr;
+        position.y += GetUp;
+        velocity.y = HopOut;
+    }
+    else if (Entity* entity = entityAhead(game))
+        entity->onUse(game);
+    else if (target)
+        if (const auto onUse = typeOf(game.world.get(target->cell)).onUse)
+            onUse(game, target->cell);
+}
+
+Entity* Player::entityAhead(const Game& game) const
+{
+    Entity* closest = nullptr;
+    float distance = target ? target->distance : Reach;
+    for (const auto& entity : game.entities)
+        if (const float away = entity->bounds().hitBy(eyePosition(), lookDirection()); entity->touchable && entity.get() != this && entity.get() != vehicle && away < distance)
+        {
+            closest = entity.get();
+            distance = away;
+        }
+    return closest;
 }
 
 // Hits the creature in front of us, or breaks the block if there is none.
 void Player::hit(Game& game)
 {
-    Entity* closest = nullptr;
-    float distance = target ? target->distance : Reach;
-    for (const auto& entity : game.entities)
-        if (const float away = entity->bounds().hitBy(eyePosition(), lookDirection()); entity->touchable && entity.get() != this && away < distance)
-        {
-            closest = entity.get();
-            distance = away;
-        }
-    if (closest)
-        return closest->onHit(game);
-
+    if (Entity* entity = entityAhead(game))
+        return entity->onHit(game);
     if (!target)
         return;
     const BlockType& type = typeOf(game.world.get(target->cell));
-    if (!type.breakable)
+    if (!game.dig(target->cell))
         return;
-    game.dig(target->cell);
     game.sound(type.sound, target->cell.center());
     game.spawn<Crumbs>(target->cell, type.look);
 }
@@ -214,7 +254,7 @@ Vec3 Player::eye(Vec3 feet) const
 void Player::drawHand(Scene& scene, Vec3 eyes) const
 {
     const Item held = inventory.selectedItem();
-    if (!held)
+    if (!held || gliding)
         return;
     const Vec3 right = directionFrom(yaw + Pi / 2, 0), ahead = lookDirection(), up = cross(right, ahead);
     const float push = std::sin(swing * Pi) * 0.15f, sway = std::sin(walked * Pi / StepLength) * bob * 0.012f;
@@ -230,6 +270,16 @@ void Player::drawHand(Scene& scene, Vec3 eyes) const
         scene.box(place, {size, size, size}, yaw + 0.5f, look);
     else
         scene.ball(place, {size, size, size}, yaw, look);
+}
+
+void Player::drawGlider(Scene& scene, Vec3 feet) const
+{
+    const Material cloth{.color = typeOf(inventory.selectedItem()).color}, wood{.color = {0.36f, 0.20f, 0.09f}};
+    scene.object();
+    scene.box(feet + turned({0, 2.3f, -0.35f}), {2.8f, 0.05f, 1.1f}, yaw, cloth);
+    scene.box(feet + turned({0, 2.24f, -0.35f}), {0.07f, 0.07f, 1.3f}, yaw, wood);
+    for (const float side : {-1.f, 1.f})
+        scene.box(feet + turned({side * 0.32f, 1.98f, -0.45f}), {0.025f, 0.55f, 0.025f}, yaw, wood);
 }
 
 void Player::draw(Scene& scene, float blend) const
@@ -252,6 +302,8 @@ void Player::draw(Scene& scene, float blend) const
     scene.box(feet + turned({0, 1.6f, 0}), {0.36f, 0.36f, 0.36f}, yaw, skin);
 
     drawHand(scene, scene.camera.position);
+    if (gliding)
+        drawGlider(scene, feet);
 
     if (torchOn)
         scene.light(eye(feet) + turned({-0.3f, -0.2f, -0.3f}), {8, 5.6f, 3.2f}, 0.05f);

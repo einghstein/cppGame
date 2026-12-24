@@ -11,6 +11,7 @@ struct Blueprint
 {
     const char* name;
     std::vector<std::vector<std::string>> floors;
+    std::vector<std::vector<std::string>> cellar = {}; // the same below the ground, again the lowest first
 
     int width() const { return int(floors[0][0].size()); }  // along x
     int depth() const { return int(floors[0].size()); }     // along z

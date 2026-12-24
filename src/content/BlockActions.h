@@ -30,6 +30,8 @@ void swing(Game& game, Cell door)
     game.sound(Sound::Door, door.center());
 }
 
+void openChest(Game& game, Cell chest);
+void openTreasure(Game& game, Cell chest); // decides what is in it, and from then on it is an ordinary chest
 void sleep(Game& game, Cell bed);     // until the morning, and makes this the place to wake up
 void growPlant(Game& game, Cell soil); // whatever belongs in this landscape, if there is open sky above
 void spreadGrass(Game& game, Cell dirt);

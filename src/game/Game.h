@@ -1,4 +1,5 @@
 #pragma once
+#include "Chests.h"
 #include "Crafting.h"
 #include "DayNight.h"
 #include "Hud.h"
@@ -30,7 +31,7 @@ public:
     // Puts something in the player's inventory. False, with a message, if there is no room.
     bool give(Item item, int count = 1);
 
-    void dig(Cell cell); // breaks a block, if that is possible, and gives the player what it drops
+    bool dig(Cell cell); // breaks a block and gives the player what it drops; false if that is not possible
 
     // Lets the player hear something. The volume is 0..1 and fades with the distance.
     void sound(Sound sound, Vec3 place, float volume = 1) { sounds.push_back({int(sound), place, volume}); }
@@ -65,6 +66,7 @@ public:
     Player& player;
     Crafting crafting;
     Map map;
+    Chests chests;
     Hud hud;
     int goal = 0; // the current one of goals(), or their number if all are reached
 

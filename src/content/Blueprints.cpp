@@ -103,11 +103,19 @@ const Blueprint Blueprints::Watchtower{"Watchtower", {
 }};
 
 const Blueprint Blueprints::Ruin{"Ruin", {
-    {"SS SSSS", "S SS SS", "SSS SSS", "SSSSS S", "S SSSSS", "SSSS SS", "SS SSSS"},
+    {"SS SSSS", "S SS SS", "SSS SSS", "SSSHS S", "S SSSSS", "SSSS SS", "SS SSSS"}, // the way down is below the crystal
     {"S.S.S.S", ".......", "S.....S", "...C...", "S......", ".......", "S.S...S"},
     {"S.S.S.S", ".......", "S.....S", ".......", "S......", ".......", "S.....S"},
     {"S...S.S", ".......", "S......", ".......", ".......", ".......", "S......"},
     {"S...SSS", ".......", "S......", ".......", ".......", ".......", "......."},
+}, {
+    {"KKKKKKK", "KKKKKKK", "KKKKKKK", "KKKKKKK", "KKKKKKK", "KKKKKKK", "KKKKKKK"},
+    {"KKKKKKK", "KC...CK", "K.....K", "K..H..K", "K.....K", "K..T..K", "KKKKKKK"},
+    {"KKKKKKK", "K.....K", "K.....K", "K..H..K", "K.....K", "K.....K", "KKKKKKK"},
+    {"KKKKKKK", "K.....K", "K.....K", "K..H..K", "K.....K", "K.....K", "KKKKKKK"},
+    {"KKKKKKK", "KKKKKKK", "KKKKKKK", "KKKHKKK", "KKKKKKK", "KKKKKKK", "KKKKKKK"},
+    {"       ", "       ", "   K   ", "  KHK  ", "   K   ", "       ", "       "},
+    {"       ", "       ", "   K   ", "  KHK  ", "   K   ", "       ", "       "},
 }};
 
 std::span<const Blueprint* const> Blueprints::scattered()
@@ -129,12 +137,14 @@ std::optional<Block> Blueprints::fromLetter(char letter)
 
 void Blueprints::build(Chunk& chunk, const Blueprint& blueprint, Cell corner)
 {
-    for (int y = 0; y < blueprint.height(); ++y)
-        for (int z = 0; z < int(blueprint.floors[y].size()); ++z)
-        {
-            const std::string& row = blueprint.floors[y][z];
-            for (int x = 0; x < int(row.size()); ++x)
-                if (const auto block = fromLetter(row[x]))
-                    chunk.set(corner + Cell{x, y, z}, *block);
-        }
+    const auto draw = [&](const auto& floors, int lowest)
+    {
+        for (int y = 0; y < int(floors.size()); ++y)
+            for (int z = 0; z < int(floors[y].size()); ++z)
+                for (int x = 0; x < int(floors[y][z].size()); ++x)
+                    if (const auto block = fromLetter(floors[y][z][x]))
+                        chunk.set(corner + Cell{x, lowest + y, z}, *block);
+    };
+    draw(blueprint.cellar, -int(blueprint.cellar.size()));
+    draw(blueprint.floors, 0);
 }

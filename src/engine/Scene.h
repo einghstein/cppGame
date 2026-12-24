@@ -8,7 +8,7 @@
 // exists (blocks, shapes, lights, sky, sounds, HUD) and the engine raytraces and plays it. Game code
 // never needs to know how.
 
-enum class Pattern { Plain, Bricks, Planks, Spots, Ladder }; // Spots have the topColor. A Ladder has holes, give it clear = 1
+enum class Pattern { Plain, Bricks, Planks, Spots, Ladder, Chest }; // Spots and the metal of a Chest have the topColor. A Ladder has holes, give it clear = 1
 
 // How a surface looks. Used by blocks and by shapes.
 struct Material

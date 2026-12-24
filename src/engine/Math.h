@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <compare>
 
 // Units: 1.0 = one metre = one block. Y points up.
 
@@ -53,7 +54,7 @@ struct Cell
 {
     int x = 0, y = 0, z = 0;
 
-    bool operator==(const Cell&) const = default;
+    auto operator<=>(const Cell&) const = default;
     Cell operator+(Cell o) const { return {x + o.x, y + o.y, z + o.z}; }
     Cell operator-(Cell o) const { return {x - o.x, y - o.y, z - o.z}; }
     Vec3 corner() const { return {float(x), float(y), float(z)}; }

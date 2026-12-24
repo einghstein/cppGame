@@ -11,7 +11,7 @@ enum class Block : std::uint8_t; // see Blocks.h
 // table in Items.cpp.
 enum class Thing : std::uint8_t
 {
-    SlimeBall, Seeds, Fish, Coal, GoldLump, Bomb, Firework,
+    SlimeBall, Seeds, Fish, Coal, GoldLump, Bomb, Firework, Glider, Boat,
     Count
 };
 
@@ -43,6 +43,7 @@ struct ItemType
     const char* name;
     Vec3 color;                       // of its picture at the bottom of the screen
     bool (*onUse)(Game&) = nullptr;   // the Place button; returns true if one was used up
+    bool glides = false;              // holding it lets you sail through the air instead of falling
 };
 
 ItemType typeOf(Item item);           // works for blocks too: using one places it

@@ -34,11 +34,8 @@ void Bomb::explode(Game& game)
     for (int z = low.z; z <= high.z; ++z)
         for (int y = low.y; y <= high.y; ++y)
             for (int x = low.x; x <= high.x; ++x)
-                if (const Cell cell{x, y, z}; typeOf(game.world.get(cell)).breakable && length(cell.center() - middle) < HoleRadius - randomBetween(0, Ragged))
-                {
-                    game.dig(cell);
+                if (const Cell cell{x, y, z}; length(cell.center() - middle) < HoleRadius - randomBetween(0, Ragged) && game.dig(cell))
                     hole.push_back(cell);
-                }
     for (int i = 0; i < int(2 * HoleRadius) + 1; ++i) // water runs in, a block further each time
         for (const Cell cell : hole)
             game.world.remove(cell);

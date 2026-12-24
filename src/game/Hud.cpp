@@ -30,6 +30,16 @@ void drawCrosshair(Scene& scene)
     scene.rect(x - 1, y - 8, 2, 16, color);
 }
 
+void drawSlot(Scene& scene, float x, float y, const Stack& stack, bool selected)
+{
+    scene.rect(x, y, SlotSize, SlotSize, {20, 24, 30, std::uint8_t(selected ? 255 : 150)});
+    if (stack.count == 0)
+        return;
+    const float edge = stack.item.isBlock() ? 9 : 15; // things are drawn smaller than blocks
+    scene.rect(x + edge, y + edge, SlotSize - 2 * edge, SlotSize - 2 * edge, toScreen(typeOf(stack.item).color));
+    scene.text(x + 5, y + SlotSize - 19, 14, std::to_string(stack.count));
+}
+
 void drawHotbar(Scene& scene, const Inventory& inventory)
 {
     const float left = (scene.screenWidth - RowWidth) / 2;
@@ -41,14 +51,7 @@ void drawHotbar(Scene& scene, const Inventory& inventory)
         const bool selected = slot == inventory.selectedSlot();
         if (selected || slot == inventory.slotToMove())
             scene.rect(x - 3, top - 3, SlotSize + 6, SlotSize + 6, slot == inventory.slotToMove() ? Moving : Color{255, 255, 255, 220});
-        scene.rect(x, top, SlotSize, SlotSize, {20, 24, 30, std::uint8_t(selected ? 255 : 150)});
-
-        const Stack& stack = inventory.stacks()[std::size_t(slot)];
-        if (stack.count == 0)
-            continue;
-        const float edge = stack.item.isBlock() ? 9 : 15; // things are drawn smaller than blocks
-        scene.rect(x + edge, top + edge, SlotSize - 2 * edge, SlotSize - 2 * edge, toScreen(typeOf(stack.item).color));
-        scene.text(x + 5, top + SlotSize - 19, 14, std::to_string(stack.count));
+        drawSlot(scene, x, top, inventory.stacks()[std::size_t(slot)], selected);
     }
     if (const Item held = inventory.selectedItem())
         scene.text(left, top - 28, 17, typeOf(held).name);
@@ -97,6 +100,23 @@ void drawHealth(Scene& scene, const Player& player)
 }
 
 std::string describe(const Stack& stack) { return std::to_string(stack.count) + ' ' + typeOf(stack.item).name; }
+
+// The slots of the open chest, each above the one of the player it swaps with.
+void drawChest(Scene& scene, const Chests::Slots& slots, int selected)
+{
+    const float left = (scene.screenWidth - RowWidth) / 2, top = scene.screenHeight - SlotSize - 16 - 190;
+    scene.rect(left - 14, top - 40, RowWidth + 28, SlotSize + 54, {12, 15, 20, 215});
+    const Stack& chosen = slots[std::size_t(selected)];
+    scene.text(left, top - 32, 17, chosen.count > 0 ? "Chest: " + describe(chosen) : "Chest");
+    scene.text(left + 250, top - 30, 15, std::string("Click: swap with the slot below    ") + Controls::Use.key + ": close", {255, 255, 255, 170});
+    for (int i = 0; i < Inventory::RowLength; ++i)
+    {
+        const float x = left + float(i) * (SlotSize + SlotGap);
+        if (i == selected)
+            scene.rect(x - 3, top - 3, SlotSize + 6, SlotSize + 6, {255, 255, 255, 120});
+        drawSlot(scene, x, top, slots[std::size_t(i)], i == selected);
+    }
+}
 
 // The list of things that can be made. Long lists scroll along with the selection.
 void drawCrafting(Scene& scene, const Game& game)
@@ -252,6 +272,8 @@ void Hud::draw(Scene& scene, const Game& game) const
         drawCrafting(scene, game);
     else if (game.map.isOpen())
         game.map.draw(scene, game);
+    else if (const auto& chest = game.chests.opened())
+        drawChest(scene, game.chests.contentOf(*chest), game.player.inventory.selectedSlot() - game.player.inventory.rowStart());
     else
         drawCrosshair(scene);
     if (showDetails)

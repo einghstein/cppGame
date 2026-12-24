@@ -25,7 +25,7 @@ uniform ivec3 uHighlight;
 uniform ivec3 uOrigin; // world position of the grid's corner. All positions in here count from that corner.
 
 const int Nothing = -1, FirstShapeLook = 256;
-const int SpotsPattern = 3, LadderPattern = 4; // see Pattern in Scene.h
+const int SpotsPattern = 3, LadderPattern = 4, ChestPattern = 5; // see Pattern in Scene.h
 const float Far = 1e6;
 const float SkyLight = 1.6;     // brighter than the visible sky, so shade is not too dark
 const float BounceReach = 24.0; // light bouncing off anything further away is ignored
@@ -197,6 +197,13 @@ vec3 surfaceColor(Hit hit, vec3 p, float dist)
     float fringe = 0.72 + 0.2 * hash(vec3(pixel.x, face.xz));
     int pattern = int(look.traits.w);
     bool topColor = pattern == SpotsPattern ? hash(vec3(floor(uv * 5.0), dot(face, vec3(5, 13, 29)))) > 0.72 : top || (side && fract(p.y) > fringe);
+    if (pattern == ChestPattern)
+    {
+        vec2 q = abs(fract(uv) - 0.5); // metal along the edges, and a lock in the middle of the sides
+        topColor = max(q.x, q.y) > 0.43 || (side && q.x < 0.1 && q.y < 0.14);
+        if (side && abs(fract(p.y) - 0.62) < 0.025 && !topColor) // the gap below the lid
+            return look.color.rgb * 0.25;
+    }
     vec3 color = topColor ? look.top.rgb : look.color.rgb;
 
     if (pattern == 1 || pattern == 2)

@@ -11,6 +11,7 @@ enum class Block : std::uint8_t
     StoneBricks, Jelly, Bed, SeededSoil,
     Door, OpenDoor, Wool,
     CoalOre, GoldOre, Gold, Ladder,
+    Chest, TreasureChest,
     Count
 };
 

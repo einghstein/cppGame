@@ -16,6 +16,7 @@ public:
     virtual void update(Game& game, float dt) = 0;
     virtual void draw(Scene& scene, float blend) const = 0;
     virtual void onHit(Game&) {} // the player hit it with the Break button
+    virtual void onUse(Game&) {} // the player pressed Use on it
 
     Box bounds() const;
 
