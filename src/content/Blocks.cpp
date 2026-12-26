@@ -43,6 +43,11 @@ constexpr BlockType types[] = {
     {.id = Block::Ladder, .name = "Ladder", .look = {.color = {0.42f, 0.25f, 0.11f}, .clear = 1, .grain = 0.2f, .pattern = Pattern::Ladder}, .solid = false, .climbable = true, .sound = Sound::Wood, .letter = 'H'},
     {.id = Block::Chest, .name = "Chest", .look = {.color = {0.36f, 0.20f, 0.09f}, .topColor = {0.45f, 0.45f, 0.48f}, .grain = 0.2f, .pattern = Pattern::Chest}, .sound = Sound::Wood, .onUse = openChest},
     {.id = Block::TreasureChest, .name = "Treasure chest", .look = {.color = {0.30f, 0.10f, 0.07f}, .topColor = {0.95f, 0.60f, 0.12f}, .grain = 0.2f, .pattern = Pattern::Chest}, .breakable = false, .drops = Block::Chest, .sound = Sound::Wood, .letter = 'T', .onUse = openTreasure},
+    {.id = Block::TallGrass, .name = "Tall grass", .look = {.color = {0.19f, 0.38f, 0.08f}, .grain = 0.35f, .pattern = Pattern::Blades}, .solid = false, .plant = true, .howMany = 0, .sometimes = Thing::Wheat, .sound = Sound::Soft},
+    {.id = Block::Poppy, .name = "Poppy", .look = {.color = {0.12f, 0.30f, 0.06f}, .topColor = {0.75f, 0.05f, 0.03f}, .grain = 0.3f, .pattern = Pattern::Flower}, .solid = false, .plant = true, .sound = Sound::Soft},
+    {.id = Block::Dandelion, .name = "Dandelion", .look = {.color = {0.14f, 0.34f, 0.07f}, .topColor = {0.95f, 0.70f, 0.05f}, .grain = 0.3f, .pattern = Pattern::Flower}, .solid = false, .plant = true, .sound = Sound::Soft},
+    {.id = Block::YoungWheat, .name = "Young wheat", .look = {.color = {0.22f, 0.45f, 0.08f}, .grain = 0.3f, .pattern = Pattern::Sprouts}, .solid = false, .plant = true, .drops = Thing::Wheat, .sound = Sound::Soft, .asTimePasses = ripen<Block::RipeWheat>},
+    {.id = Block::RipeWheat, .name = "Ripe wheat", .look = {.color = {0.50f, 0.42f, 0.12f}, .topColor = {0.85f, 0.60f, 0.16f}, .grain = 0.3f, .pattern = Pattern::Ears}, .solid = false, .plant = true, .drops = Thing::Wheat, .howMany = 3, .sound = Sound::Soft},
     {.id = Block::SeededSoil, .name = "Seeded soil",
      .look = {.color = {0.26f, 0.15f, 0.08f}, .topColor = {0.42f, 0.55f, 0.10f}, .grain = 0.6f}, .drops = Thing::Seeds, .sound = Sound::Soft, .asTimePasses = growPlant},
 };

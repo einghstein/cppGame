@@ -90,6 +90,21 @@ bool sow(Game& game)
     return true;
 }
 
+// Sows wheat on the ground we look at. It is both the harvest and the seed.
+bool sowWheat(Game& game)
+{
+    const auto& target = game.player.target;
+    if (!target || target->normal.y != 1)
+        return false;
+    const Block ground = game.world.get(target->cell);
+    const Cell place = target->cell + target->normal;
+    if ((ground != Block::Dirt && ground != Block::Grass) || game.world.get(place) != Block::Air)
+        return false;
+    game.world.set(place, Block::YoungWheat);
+    game.sound(Sound::Soft, place.center());
+    return true;
+}
+
 constexpr ItemType table[] = {
     {.id = Thing::SlimeBall, .name = "Slime ball", .color = SlimeBall::Color, .onUse = throwIt<SlimeBall>},
     {.id = Thing::Seeds, .name = "Seeds", .color = {0.42f, 0.55f, 0.10f}, .onUse = sow},
@@ -100,6 +115,9 @@ constexpr ItemType table[] = {
     {.id = Thing::Firework, .name = "Firework", .color = {0.8f, 0.1f, 0.2f}, .onUse = launch},
     {.id = Thing::Glider, .name = "Glider", .color = {0.80f, 0.77f, 0.70f}, .glides = true},
     {.id = Thing::Boat, .name = "Boat", .color = {0.36f, 0.20f, 0.09f}, .onUse = putAfloat},
+    {.id = Thing::Wheat, .name = "Wheat", .color = {0.85f, 0.60f, 0.16f}, .onUse = sowWheat},
+    {.id = Thing::Bread, .name = "Bread", .color = {0.60f, 0.33f, 0.12f}, .onUse = eat<5>},
+    {.id = Thing::FriedFish, .name = "Fried fish", .color = {0.55f, 0.25f, 0.08f}, .onUse = eat<7>},
 };
 static_assert(describesEvery<Thing>(table), "every Thing needs exactly one entry in this table");
 

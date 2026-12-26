@@ -10,6 +10,7 @@ const Find table[] = {
     {Thing::Bomb, 1, 4, 0.5f},
     {Thing::Firework, 2, 6, 0.5f},
     {Thing::Glider, 1, 1, 0.35f},
+    {Thing::Bread, 1, 3, 0.4f},
     {Block::Crystal, 1, 3, 0.6f},
     {Block::Mirror, 2, 8, 0.3f},
     {Block::Jelly, 1, 4, 0.3f},

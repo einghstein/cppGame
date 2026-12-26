@@ -1,6 +1,7 @@
 #pragma once
 #include "Blocks.h"
 #include "game/Game.h"
+#include "game/Random.h"
 
 // What blocks do: when the player presses Use on them, or by themselves as time passes.
 // The table in Blocks.cpp says which block does what.
@@ -28,6 +29,15 @@ void swing(Game& game, Cell door)
     for (int y = 0; y < height; ++y)
         game.world.set(door + Cell{0, y, 0}, Becomes);
     game.sound(Sound::Door, door.center());
+}
+
+// For crops: turns into the next stage after a few minutes.
+template <Block Becomes>
+void ripen(Game& game, Cell crop)
+{
+    constexpr float Chance = 0.35f; // each time, about once a minute
+    if (randomBetween(0, 1) < Chance)
+        game.world.set(crop, Becomes);
 }
 
 void openChest(Game& game, Cell chest);

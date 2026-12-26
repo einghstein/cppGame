@@ -230,13 +230,17 @@ bool Player::placeSelectedBlock(Game& game)
 {
     if (!target)
         return false;
-    const Cell place = target->cell + target->normal;
+    const Cell place = typeOf(game.world.get(target->cell)).plant ? target->cell : target->cell + target->normal;
     const Block block = inventory.selectedItem().block(), there = game.world.get(place);
-    if (typeOf(there).solid || typeOf(there).breakable || place.y >= World::Height - 2) // there must be room to stand on top
+    if (there == block || (typeOf(block).plant && !game.world.solid(place - Cell{0, 1, 0})))
+        return false;
+    if (typeOf(there).solid || (typeOf(there).breakable && !typeOf(there).plant) || place.y >= World::Height - 2) // there must be room to stand on top
         return false;
     for (const auto& entity : game.entities)
         if (typeOf(block).solid && entity->touchable && entity->bounds().overlaps(place))
             return false;
+    if (typeOf(there).plant)
+        game.dig(place);
     game.world.set(place, block);
     if (game.world.get(place) != block)
         return false;

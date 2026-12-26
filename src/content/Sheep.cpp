@@ -5,6 +5,7 @@ namespace
 {
 constexpr float WalkSpeed = 1.3f, RunSpeed = 5;
 constexpr float WoolGrowsIn = 240, ScaredFor = 4; // seconds
+constexpr float SeesWheat = 14, CloseEnough = 2.2f, FollowSpeed = 3; // metres, metres, metres a second
 }
 
 Sheep::Sheep(Vec3 position) : Entity(position, 0.8f, 1.1f)
@@ -29,12 +30,22 @@ void Sheep::update(Game& game, float dt)
             game.sound(Sound::Baa, position, 0.6f);
     }
 
-    const bool moving = walking || scared > 0;
-    if (moving && onGround && !safeAhead(game.world, 1))
-        yaw += 3 * dt; // turn until there is a way
+    const Vec3 toPlayer = game.player.position - position;
+    const float distance = std::hypot(toPlayer.x, toPlayer.z);
+    following = scared <= 0 && distance < SeesWheat && game.player.inventory.selectedItem() == Thing::Wheat;
+    if (following)
+        yaw = std::atan2(toPlayer.x, -toPlayer.z);
+    const float speed = scared > 0 ? RunSpeed : following ? (distance > CloseEnough ? FollowSpeed : 0) : walking ? WalkSpeed : 0;
+    if (speed > 0 && onGround && !safeAhead(game.world, 1))
+    {
+        if (following)
+            velocity = {0, velocity.y, 0};
+        else
+            yaw += 3 * dt; // turn until there is a way
+    }
     else if (onGround || inWater)
     {
-        const Vec3 wish = moving ? directionFrom(yaw, 0) * (scared > 0 ? RunSpeed : WalkSpeed) : Vec3{};
+        const Vec3 wish = directionFrom(yaw, 0) * speed;
         velocity.x = approach(velocity.x, wish.x, 20 * dt);
         velocity.z = approach(velocity.z, wish.z, 20 * dt);
     }

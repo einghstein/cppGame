@@ -61,7 +61,7 @@ void BlockActions::growPlant(Game& game, Cell soil)
             if (entity->bounds().overlaps(cell))
                 return; // someone is in the way, so try again later
     for (const Cell cell : cells)
-        if (game.world.get(cell) == Block::Air)
+        if (const Block there = game.world.get(cell); there == Block::Air || typeOf(there).plant)
             game.world.set(cell, plant.get(cell));
     game.world.set(soil, biome.below);
     game.sound(typeOf(plant.get(root)).sound, root.center());

@@ -29,6 +29,7 @@ uniform ivec3 uOrigin; // world position of the grid's corner. All positions in 
 
 const int Nothing = -1, FirstShapeLook = 256;
 const int SpotsPattern = 3, LadderPattern = 4, ChestPattern = 5; // see Pattern in Scene.h
+const int BladesPattern = 6, SproutsPattern = 7, FlowerPattern = 8, EarsPattern = 9; // thin plants
 const float Far = 1e6;
 const float SkyLight = 1.6;     // brighter than the visible sky, so shade is not too dark
 const float BounceReach = 24.0; // light bouncing off anything further away is ignored
@@ -70,6 +71,44 @@ ivec3 stored(ivec3 cell) { return (cell + uOrigin) & (uGridSize - 1); }
 
 bool blocksLight(int id) { return id != 0 && looks[id].traits.x == 0.0 && looks[id].color.a == 0.0; }
 
+// Thin plants are painted, 16 x 16 pixels, on two sheets that cross in the middle of the block.
+bool isPlant(int id) { return id != 0 && looks[id].traits.w >= float(BladesPattern); }
+
+// Is there something on the sheet at this place? 0 = no, 1 = a leaf or stem, 2 = a blossom or ear.
+int plantAt(int id, vec2 uv, vec3 place, float side)
+{
+    int pattern = int(looks[id].traits.w);
+    vec2 pixel = floor(uv * 16.0);
+    if (pattern == FlowerPattern)
+    {
+        vec2 fromMiddle = pixel - vec2(7.5, 9.5);
+        return dot(fromMiddle, fromMiddle) < 7.0 ? 2 : pixel.y < 9.0 && (abs(fromMiddle.x) < 1.0 || (pixel.y == 3.0 && abs(fromMiddle.x) < 4.0)) ? 1 : 0;
+    }
+    float height = hash(vec3(place.x * 16.0 + pixel.x, place.z + side * 0.3, place.y)); // each column is a blade
+    if (pattern == EarsPattern)
+        return mod(pixel.x, 3.0) == 0.0 || pixel.y > 11.0 + height * 5.0 ? 0 : pixel.y > 7.0 + height * 4.0 ? 2 : mod(pixel.x, 3.0) == 1.0 ? 1 : 0;
+    return pixel.y < (pattern == SproutsPattern ? height * 7.0 : height * 17.0 - 3.0) ? 1 : 0;
+}
+
+bool hitPlant(vec3 from, vec3 dir, ivec3 cell, int id, inout Hit hit)
+{
+    vec3 place = vec3((cell + uOrigin) & 1023), start = from - vec3(cell) - vec3(0.5, 0, 0.5);
+    bool found = false;
+    for (float side = -1.0; side < 2.0; side += 2.0)
+    {
+        float t = (side * start.z - start.x) / (dir.x - side * dir.z);
+        vec3 at = start + dir * t;
+        if (t > 0.005 && t < hit.t && max(abs(at.x), abs(at.z)) < 0.5 && at.y >= 0.0 && at.y < 1.0
+            && (t - 40.0) / 50.0 < hash(place) // they would only flicker far away
+            && plantAt(id, vec2(at.x + 0.5, at.y), place, side) != 0)
+        {
+            hit = Hit(t, vec3(0, 1, 0), id, cell); // lit like the ground it stands on
+            found = true;
+        }
+    }
+    return found;
+}
+
 // Walks the grid from block to block and stops where the block differs from `medium`, the block
 // the ray is travelling in (0 = air). With onlyOpaque it instead stops at anything blocking light.
 void traceBlocks(vec3 from, vec3 dir, int medium, bool onlyOpaque, inout Hit hit)
@@ -90,8 +129,16 @@ void traceBlocks(vec3 from, vec3 dir, int medium, bool onlyOpaque, inout Hit hit
         int id = room > 0 ? 0 : int(texelFetch(uBlocks, place, 0).r);
         if (onlyOpaque ? blocksLight(id) : id != medium)
         {
-            hit = Hit(t, entered * vec3(1 - 2 * forward), id, cell);
-            return;
+            if (isPlant(id))
+            {
+                if (hitPlant(from, dir, cell, id, hit))
+                    return;
+            }
+            else
+            {
+                hit = Hit(t, entered * vec3(1 - 2 * forward), id, cell);
+                return;
+            }
         }
         int size = room > 0 ? 16 * room - 8 : 1; // leap over all the empty bricks around this one
         ivec3 low = room > 0 ? (cell & ~7) - 8 * (room - 1) : cell;
@@ -196,6 +243,14 @@ vec3 surfaceColor(Hit hit, vec3 p, float dist)
     Look look = looks[hit.look];
     if (hit.look >= FirstShapeLook)
         return look.color.rgb;
+
+    if (isPlant(hit.look))
+    {
+        vec3 at = p - vec3(hit.cell), place = vec3((hit.cell + uOrigin) & 1023);
+        float side = abs(at.x - at.z) < abs(at.x + at.z - 1.0) ? 1.0 : -1.0;
+        vec3 paint = plantAt(hit.look, at.xy, place, side) == 2 ? look.top.rgb : look.color.rgb * (0.65 + 0.5 * at.y);
+        return paint * (1.0 - look.traits.z * hash(vec3(floor(at.xy * 16.0), place.x + place.z)));
+    }
 
     ivec3 cell = ivec3(floor(p - hit.normal * 0.5));
     p += vec3(((cell + uOrigin) & 1023) - cell); // textures stay in place when the grid moves
@@ -353,6 +408,8 @@ void main()
     vec3 dir = cameraRay(uView, gl_FragCoord.xy), from = uEye;
     vec3 passes = vec3(1), sharp = vec3(0); // how much light still gets through / colour collected so far
     int medium = int(texelFetch(uBlocks, stored(ivec3(floor(uEye))), 0).r);
+    if (isPlant(medium))
+        medium = 0;
     float dist = 0.0;
     Hit hit;
     vec3 p;
@@ -425,7 +482,7 @@ void main()
     {
         vec3 edge = 0.5 - abs(fract(p - hit.normal * 0.5) - 0.5) + abs(hit.normal);
         float onePixel = dist * 2.0 * uLens.y / float(uSize.y) / max(-dot(dir, hit.normal), 0.15);
-        if (min(min(edge.x, edge.y), edge.z) < max(0.02, onePixel))
+        if (isPlant(hit.look) || min(min(edge.x, edge.y), edge.z) < max(0.02, onePixel))
             sharp += passes * (0.12 + 0.5 * uZenith); // glows a little so it shows in the dark
     }
     if (look.top.a > 0.0)

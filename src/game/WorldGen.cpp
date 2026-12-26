@@ -13,7 +13,7 @@ constexpr int PlantSpacing = 5, PlantReach = 4;
 
 // Different numbers for different uses, so that e.g. rivers don't follow the shape of hills.
 enum Use : unsigned { Continent = 1000, Temperature = 2000, Wetness = 3000, Hills = 4000, Mountains = 5000, Ridges = 6000,
-                      Rivers = 7000, CaveA = 8000, CaveB = 9000, CaveMouths = 10000, Crystals = 11000, PlantSpots = 12000, Sites = 13000, OreVeins = 14000 };
+                      Rivers = 7000, CaveA = 8000, CaveB = 9000, CaveMouths = 10000, Crystals = 11000, PlantSpots = 12000, Sites = 13000, OreVeins = 14000, Cover = 15000 };
 
 int divideDown(int value, int by) { return value >= 0 ? value / by : -((-value + by - 1) / by); }
 
@@ -64,6 +64,7 @@ Chunk WorldGen::generate(Cell corner) const
     hideOres(chunk);
     const std::vector<Site> sites = sitesNear(chunk);
     growPlants(chunk, sites);
+    growCover(chunk, ground);
     for (const Site& site : sites)
         putBuilding(chunk, site);
     return chunk;
@@ -188,6 +189,30 @@ void WorldGen::growPlants(Chunk& chunk, const std::vector<Site>& sites) const
             if (std::any_of(sites.begin(), sites.end(), [&](const Site& site) { return site.covers(x, z, 7); }))
                 continue;
             biome->plant(chunk, {x, height, z}, seed + PlantSpots + 4);
+        }
+}
+
+// Grass and flowers, wherever the ground is still as the biome made it and nothing else stands there.
+void WorldGen::growCover(Chunk& chunk, const Heights& ground) const
+{
+    for (int z = 0; z < Chunk::Size; ++z)
+        for (int x = 0; x < Chunk::Size; ++x)
+        {
+            const auto& [height, biome] = ground[std::size_t(z * (Chunk::Size + 1) + x)];
+            const Cell cell = chunk.corner + Cell{x, height, z};
+            if (chunk.get(cell) != Block::Air || chunk.get(cell - Cell{0, 1, 0}) != biome->surface || height > TreeLine)
+                continue;
+            const float patches = 0.2f + 1.6f * Noise::smooth(float(cell.x) / 11, float(cell.z) / 11, seed + Cover);
+            float dice = Noise::random(cell.x, cell.z, seed + Cover + 1);
+            for (const Share& share : biome->cover)
+            {
+                dice -= share.chance * patches;
+                if (dice < 0)
+                {
+                    chunk.set(cell, share.block);
+                    break;
+                }
+            }
         }
 }
 

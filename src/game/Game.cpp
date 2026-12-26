@@ -130,7 +130,7 @@ void Game::populate(float nearest)
         const Vec3 spot = player.position + directionFrom(randomBetween(0, 2 * Pi), 0) * randomBetween(std::min(nearest, kind.nearest), kind.farthest);
         const Vec3 place = world.standingPlace(spot);
         const Cell feet = cellAt(place);
-        const Block here = world.get(feet), ground = here == Block::Air ? world.get(feet + Cell{0, -1, 0}) : here;
+        const Block here = world.get(feet), ground = here == Block::Air || typeOf(here).plant ? world.get(feet + Cell{0, -1, 0}) : here;
         if (std::find(kind.ground.begin(), kind.ground.end(), ground) == kind.ground.end())
             continue;
         if (kind.onlyInDark && lightNear(feet.center(), 12))
@@ -181,9 +181,12 @@ bool Game::dig(Cell cell)
         return false;
     }
     world.remove(cell);
-    give(type.drops ? type.drops : type.id);
+    if (type.howMany > 0)
+        give(type.drops ? type.drops : type.id, type.howMany);
     if (type.sometimes && randomBetween(0, 1) < SometimesChance)
         give(type.sometimes);
+    if (const Cell above = cell + Cell{0, 1, 0}; typeOf(world.get(above)).plant) // it has nothing to stand on any more
+        dig(above);
     return true;
 }
 

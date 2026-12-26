@@ -1,5 +1,6 @@
 #include "Goals.h"
 #include "Firework.h"
+#include "Sheep.h"
 #include "SlimeBall.h"
 #include "game/Game.h"
 
@@ -29,6 +30,9 @@ constexpr Goal table[] = {
     {"Find coal in a cave or on a mountain", has<Thing::Coal>},
     {"Make a ladder and climb it", [](const Game& game) { return typeOf(game.world.get(cellAt(game.player.position))).climbable; }},
     {"Cross the water in a boat", [](const Game& game) { return game.player.vehicle != nullptr; }},
+    {"Break tall grass until you find wheat", has<Thing::Wheat>},
+    {"Hold wheat, so that a sheep follows you", [](const Game& game) { return std::any_of(game.entities.begin(), game.entities.end(), [](const auto& entity) { const auto* sheep = dynamic_cast<const Sheep*>(entity.get()); return sheep && sheep->following; }); }},
+    {"Sow the wheat, and make bread out of the harvest", has<Thing::Bread>},
     {"Find a crystal in a cave, or win one from a shade at night", has<Block::Crystal>},
     {"Make jelly out of slime balls", has<Block::Jelly>},
     {"Place the jelly and jump onto it from high up", [](const Game& game) { return game.player.velocity.y > 9; }},

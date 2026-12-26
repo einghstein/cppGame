@@ -12,6 +12,7 @@ enum class Block : std::uint8_t
     Door, OpenDoor, Wool,
     CoalOre, GoldOre, Gold, Ladder,
     Chest, TreasureChest,
+    TallGrass, Poppy, Dandelion, YoungWheat, RipeWheat,
     Count
 };
 
@@ -24,7 +25,9 @@ struct BlockType
     bool liquid = false;
     bool breakable = true;
     bool climbable = false;
+    bool plant = false;                          // stands on the ground: goes when that goes, and makes room for blocks
     Item drops = {};                             // what you get for breaking it; nothing given = the block itself
+    int howMany = 1;                             // of that
     Item sometimes = {};                         // what you also get now and then
     Sound sound = Sound::Stone;                  // of walking on it, placing it and breaking it
     float bounce = 0;                            // 0..1 how much of a fall it throws back

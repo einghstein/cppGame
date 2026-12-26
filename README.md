@@ -32,7 +32,7 @@ A name without an ending means a pair: the `.h` says what it offers, the `.cpp` 
 | File | What it does |
 |---|---|
 | `Blocks` | Every block: its name, look, sound, what it drops, and what it does |
-| `BlockActions` | What blocks can do: switch, open, let you sleep, grow, spread |
+| `BlockActions` | What blocks can do: switch, open, let you sleep, grow, ripen, spread |
 | `Items` | Things to carry that are not blocks, and what a new player starts with |
 | `Recipes` | What can be made out of what |
 | `Goals` | What the game suggests you do next, one after the other |
@@ -44,7 +44,7 @@ A name without an ending means a pair: the `.h` says what it offers, the `.cpp` 
 | `Boat` | Copy it for anything else to ride |
 | `Crumbs`, `Sparks` | The bits that fly when a block breaks or something bursts |
 | `Sounds` | Every sound, in numbers. There are no sound files |
-| `Biomes` | Landscapes: climate, ground, hills, plants, weather, sounds |
+| `Biomes` | Landscapes: climate, ground, hills, trees, flowers, weather, sounds |
 | `Ores` | What hides in the stone: how much, and how deep |
 | `Treasure` | What can lie in a treasure chest |
 | `Plants` | Functions that grow a tree or a cactus |
@@ -59,7 +59,7 @@ A name without an ending means a pair: the `.h` says what it offers, the `.cpp` 
 |---|---|
 | `Game` | Holds everything together and decides what happens in which order. Lets time pass, brings creatures, checks the goal, saves every minute |
 | `World` | The blocks around you: loads land as you walk, remembers what you changed, and knows what is solid and what you look at |
-| `WorldGen` | Makes untouched land from the world number: hills, rivers, caves, ores, plants, buildings |
+| `WorldGen` | Makes untouched land from the world number: hills, rivers, caves, ores, trees, flowers, buildings |
 | `Chunk.h` | A 16 × 16 piece of land, made and saved as one |
 | `Noise`, `Random.h` | Random numbers: always the same for a place, or new every time |
 | `Entity` | The base of everything that is not a block: gravity, water, collisions |
@@ -109,6 +109,7 @@ A name without an ending means a pair: the `.h` says what it offers, the `.cpp` 
 |---|---|
 | A block | Add its name in `Blocks.h` and a line in the table in `Blocks.cpp` |
 | A block that does something | Write a function in `BlockActions` and give it to the block: `onUse` for E, `asTimePasses` for changing by itself |
+| A flower or crop | A block with `.plant = true` and one of the thin patterns in `Scene.h`. To let it grow wild, add it to `cover` in `Biomes.cpp` |
 | An item | The same in `Items.h` and `Items.cpp`. `onUse` is what a right click does |
 | A recipe, a goal or treasure | Add a line in `Recipes.cpp`, `Goals.cpp` or `Treasure.cpp` |
 | A sound | Add its name in `Sounds.h` and a line in `Sounds.cpp`, then play it with `game.sound(Sound::Yours, place)` |

@@ -2,6 +2,7 @@
 #include "game/Entity.h"
 
 // Walks around and stands about. Hitting it gives wool and scares it away; the wool grows back.
+// Follows whoever holds wheat.
 // The example to copy for creatures that walk on legs.
 class Sheep : public Entity
 {
@@ -11,6 +12,8 @@ public:
     void update(Game& game, float dt) override;
     void draw(Scene& scene, float blend) const override;
     void onHit(Game& game) override;
+
+    bool following = false; // the player, who holds wheat
 
 private:
     bool walking = false;

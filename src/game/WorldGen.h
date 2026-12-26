@@ -38,6 +38,7 @@ private:
     void carveCaves(Chunk& chunk, const Heights& ground) const;
     void hideOres(Chunk& chunk) const;
     void growPlants(Chunk& chunk, const std::vector<Site>& sites) const;
+    void growCover(Chunk& chunk, const Heights& ground) const;
     void putBuilding(Chunk& chunk, const Site& site) const;
 
     bool caveMayOpen(int x, int z) const; // spots where caves reach the surface

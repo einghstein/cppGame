@@ -1038,6 +1038,138 @@ void growing()
     check(g.count(Block::Leaves) == 100 && g.count(Thing::Seeds) > 5 && g.count(Thing::Seeds) < 50, "leaves sometimes give seeds");
 }
 
+void smallPlants()
+{
+    Arena g;
+    Inventory& inventory = g.player.inventory;
+    inventory = {};
+    const Cell ground{0, -1, -2}, spot{0, 0, -2};
+    const auto lookDown = [&] { g.placePlayer({0.5f, 0, 0.5f}); g.player.yaw = 0; g.player.pitch = -0.8f; };
+    g.put(ground, Block::Grass);
+    g.put(spot, Block::Poppy);
+    g.placePlayer({0.5f, 0, 0.5f});
+    g.player.pitch = 0;
+    play(g, 1.2f, {Controls::Forward});
+    check(g.where().z < -3 && g.at(spot) == Block::Poppy, "you can walk through flowers");
+    lookDown();
+    play(g, 0.02f, {Controls::Break});
+    check(g.at(spot) == Block::Air && g.at(ground) == Block::Grass && g.count(Block::Poppy) == 1, "and pick them");
+    play(g, 0.3f);
+    play(g, 0.02f, {Controls::Place});
+    check(g.at(spot) == Block::Poppy && g.count(Block::Poppy) == 0, "a flower can be planted again");
+    inventory.put(1, {Block::Bricks, 5});
+    inventory.select(1);
+    play(g, 0.3f);
+    play(g, 0.02f, {Controls::Place});
+    check(g.at(spot) == Block::Bricks && g.count(Block::Bricks) == 4 && g.count(Block::Poppy) == 1, "a block takes its place, and you get the flower back");
+    g.put(spot, Block::Dandelion);
+    g.dig(g.middle + ground);
+    check(g.at(spot) == Block::Air && g.count(Block::Dandelion) == 1, "without ground it comes loose");
+    g.put({0, 0, -3}, Block::Bricks);
+    inventory = {};
+    inventory.put(0, {Block::Poppy, 1});
+    inventory.select(0);
+    g.put(ground, Block::Air);
+    g.player.pitch = -0.35f;
+    play(g, 0.3f);
+    play(g, 0.02f, {Controls::Place});
+    check(g.count(Block::Poppy) == 1, "it can't be planted in the air");
+
+    inventory = {};
+    int wheat = 0;
+    for (int i = 0; i < 200; ++i)
+    {
+        g.put({4, 0, 4}, Block::TallGrass);
+        g.dig(g.middle + Cell{4, 0, 4});
+        wheat = g.count(Thing::Wheat);
+    }
+    check(wheat > 15 && wheat < 80 && g.count(Block::TallGrass) == 0, "tall grass sometimes gives wheat");
+}
+
+void farming()
+{
+    Arena g;
+    Inventory& inventory = g.player.inventory;
+    inventory = {};
+    inventory.put(0, {Thing::Wheat, 2});
+    const Cell ground{0, -1, -2}, spot{0, 0, -2};
+    g.player.pitch = -0.8f;
+    play(g, 0.02f, {Controls::Place});
+    check(g.count(Thing::Wheat) == 2, "wheat does not grow on stone");
+    g.put(ground, Block::Dirt);
+    play(g, 0.3f);
+    play(g, 0.02f, {Controls::Place});
+    check(g.at(spot) == Block::YoungWheat && g.count(Thing::Wheat) == 1, "but on dirt");
+    g.letTimePass(1200);
+    check(g.at(spot) == Block::RipeWheat, "it ripens after a while");
+    play(g, 0.3f);
+    play(g, 0.02f, {Controls::Break});
+    check(g.at(spot) == Block::Air && g.count(Thing::Wheat) == 4, "and gives more than was sown");
+
+    inventory.select(0);
+    g.placePlayer({0.5f, 0, 0.5f});
+    Sheep& sheep = g.spawn<Sheep>(g.middle.corner() + Vec3{0.5f, 0, 10.5f});
+    play(g, 6);
+    const float near = length(sheep.position - g.player.position);
+    check(sheep.following && near > 1 && near < 3, "a sheep comes to whoever holds wheat, but not too close");
+    g.placePlayer({12.5f, 0, 6.5f});
+    play(g, 8);
+    check(length(sheep.position - g.player.position) < 3, "and follows");
+    inventory.select(5);
+    play(g, 0.1f);
+    check(!sheep.following, "until you put it away");
+    inventory.select(0);
+    g.placePlayer({-34.5f, 0, 6.5f}); // beyond the edge, on a pillar
+    for (int y = -20; y < 0; ++y)
+        g.put({-35, y, 6}, Block::Stone);
+    sheep.position = g.middle.corner() + Vec3{-24.5f, 0, 6.5f};
+    play(g, 6);
+    check(sheep.position.y > float(g.middle.y) - 0.1f, "but never over an edge");
+
+    for (const auto& [food, health] : {std::pair{Thing::Bread, 5}, std::pair{Thing::FriedFish, 7}})
+    {
+        inventory = {};
+        inventory.put(0, {food, 1});
+        g.player.sinceHurt = 0;
+        g.player.health = 2;
+        play(g, 0.02f, {Controls::Place});
+        play(g, 0.3f);
+        check(std::abs(g.player.health - 2 - float(health)) < 0.1f && g.count(food) == 0, std::string(typeOf(food).name) + " is healthier than raw fish");
+    }
+}
+
+void wildPlants()
+{
+    const WorldGen land(5);
+    std::map<Block, int> found;
+    bool standing = true;
+    for (int z = -12; z < 12; ++z)
+        for (int x = -12; x < 12; ++x)
+        {
+            const Chunk chunk = land.generate({x * 16, 0, z * 16});
+            for (const Cell cell : chunk.used())
+                if (typeOf(chunk.get(cell)).plant)
+                {
+                    ++found[chunk.get(cell)];
+                    standing &= chunk.get(cell - Cell{0, 1, 0}) == Block::Grass;
+                }
+        }
+    check(standing, "grass and flowers only stand on grass");
+    check(found[Block::TallGrass] > 500 && found[Block::Poppy] > 20 && found[Block::Dandelion] > 20 && found[Block::TallGrass] > 5 * found[Block::Poppy], "there is much grass and there are some flowers");
+    check(!found.contains(Block::RipeWheat) && !found.contains(Block::YoungWheat), "wheat has to be sown");
+    for (const Biome& biome : biomes())
+    {
+        float all = 0;
+        bool plants = true;
+        for (const Share& share : biome.cover)
+        {
+            all += share.chance;
+            plants &= share.chance == 0 || typeOf(share.block).plant;
+        }
+        expect(plants && all < 0.5f, std::string(biome.name) + " leaves room between its small plants");
+    }
+}
+
 void weather()
 {
     const auto standIn = [](Game& g, const std::string& biome)
@@ -1748,7 +1880,7 @@ int main(int argc, char* argv[])
     const struct { const char* name; void (*run)(); } tests[] = {
         {"longWalk", longWalk}, {"farAway", farAway}, {"startingPlaces", startingPlaces}, {"savingAndLoading", savingAndLoading}, // the slow ones first
         {"walking", walking}, {"jumping", jumping}, {"walls", walls}, {"steps", steps}, {"falling", falling},
-        {"building", building}, {"upToTheSky", upToTheSky}, {"ledges", ledges}, {"digging", digging}, {"bits", bits}, {"backpack", backpack}, {"movingThings", movingThings}, {"chests", chests}, {"treasure", treasure}, {"boats", boats}, {"gliding", gliding}, {"ladders", ladders}, {"oresInTheGround", oresInTheGround}, {"bombs", bombs}, {"fireworks", fireworks}, {"map", map}, {"goalsInOrder", goalsInOrder}, {"nature", nature}, {"settings", settings}, {"doors", doors}, {"animals", animals}, {"bed", bed}, {"growing", growing}, {"weather", weather}, {"crafting", crafting},
+        {"building", building}, {"upToTheSky", upToTheSky}, {"ledges", ledges}, {"digging", digging}, {"bits", bits}, {"backpack", backpack}, {"movingThings", movingThings}, {"chests", chests}, {"treasure", treasure}, {"boats", boats}, {"gliding", gliding}, {"ladders", ladders}, {"oresInTheGround", oresInTheGround}, {"bombs", bombs}, {"fireworks", fireworks}, {"map", map}, {"goalsInOrder", goalsInOrder}, {"nature", nature}, {"settings", settings}, {"doors", doors}, {"animals", animals}, {"bed", bed}, {"growing", growing}, {"smallPlants", smallPlants}, {"farming", farming}, {"wildPlants", wildPlants}, {"weather", weather}, {"crafting", crafting},
         {"health", health}, {"shades", shades}, {"sounds", sounds}, {"slimes", slimes}, {"slimeBalls", slimeBalls},
         {"blocksAndThings", blocksAndThings}, {"buildingsAndPlants", buildingsAndPlants}, {"everyRecipe", everyRecipe}, {"everyCreature", everyCreature},
         {"controls", controls}, {"screen", screen},
