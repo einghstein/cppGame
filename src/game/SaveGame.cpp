@@ -78,6 +78,23 @@ const Saved table[] = {
              if (text == goals()[i].text)
                  game.goal = int(i) + 1;
      }},
+    {"experience",
+     [](std::ostream& out, const Game& game) { out << game.progress.experience; },
+     [](std::istream& in, Game& game) { in >> game.progress.experience; }},
+    {"skills", // how far each one is improved
+     [](std::ostream& out, const Game& game)
+     {
+         for (int i = 0; i < int(Skill::Count); ++i)
+             out << std::quoted(typeOf(Skill(i)).name) << ' ' << game.progress.steps(Skill(i)) << ' ';
+     },
+     [](std::istream& in, Game& game)
+     {
+         std::string name;
+         for (int steps = 0; !(in >> std::ws).eof() && in >> std::quoted(name) >> steps;)
+             for (int i = 0; i < int(Skill::Count); ++i)
+                 if (name == typeOf(Skill(i)).name)
+                     game.progress.restore(Skill(i), steps);
+     }},
     {"torch",
      [](std::ostream& out, const Game& game) { out << game.player.torchOn; },
      [](std::istream& in, Game& game) { in >> game.player.torchOn; }},

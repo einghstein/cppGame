@@ -5,6 +5,7 @@
 #include "Hud.h"
 #include "Map.h"
 #include "Player.h"
+#include "Progress.h"
 #include "Random.h"
 #include "Settings.h"
 #include "Weather.h"
@@ -67,6 +68,7 @@ public:
     Crafting crafting;
     Map map;
     Chests chests;
+    Progress progress;
     Hud hud;
     int goal = 0; // the current one of goals(), or their number if all are reached
 

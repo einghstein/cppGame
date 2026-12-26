@@ -12,6 +12,7 @@ class Crafting
 public:
     void update(Game& game, float dt);
     bool isOpen() const { return open; }
+    void close() { open = false; }
     int selectedRecipe() const { return selected; }
 
     static bool possible(const Inventory& inventory, const Recipe& recipe);

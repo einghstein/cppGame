@@ -10,6 +10,7 @@ public:
     void update(const Game& game);
     void draw(Scene& scene, const Game& game) const;
     bool isOpen() const { return open; }
+    void close() { open = false; }
 
 private:
     // One spot for every few blocks. Like the blocks in World, spots wrap around as the player moves.

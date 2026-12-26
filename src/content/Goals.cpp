@@ -21,6 +21,7 @@ bool around(const Game& game)
 constexpr Goal table[] = {
     {"Chop down a tree: gather 3 wood", has<Block::Wood, 3>},
     {"Press C and make stone bricks", has<Block::StoneBricks>},
+    {"Press K and improve one of your skills", [](const Game& game) { return game.progress.level() > game.progress.points(); }},
     {"Get wool from a sheep", has<Block::Wool>},
     {"Make a bed, place it and press E on it", [](const Game& game) { return std::hypot(game.home.x - game.startPosition.x, game.home.z - game.startPosition.z) > 0.1f; }},
     {"Hit a slime to get slime balls", has<Thing::SlimeBall>},

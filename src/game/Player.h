@@ -2,13 +2,12 @@
 #include "Entity.h"
 #include "Inventory.h"
 #include "Repeat.h"
+#include "content/Skills.h"
 #include "engine/Input.h"
 
 class Player : public Entity
 {
 public:
-    static constexpr float MaxHealth = 10;
-
     explicit Player(Vec3 position);
 
     void update(Game& game, float dt) override;
@@ -27,12 +26,12 @@ public:
     bool gliding = false;
     float pitch = 0;
     bool torchOn = false;
-    float health = MaxHealth;
+    float health = typeOf(Skill::Health).usual;
     float sinceHurt = 100; // seconds
 
 private:
     void look(const Game& game);
-    void move(const Input& input, bool onLadder, float dt);
+    void move(const Game& game, bool onLadder, float dt);
     void feelGround(Game& game, float dt);
     void useHands(Game& game, float dt);
     void hit(Game& game);

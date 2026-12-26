@@ -9,11 +9,10 @@ constexpr float Width = 0.6f, Height = 1.8f, EyeHeight = 1.62f;
 constexpr float WalkSpeed = 4.6f, SprintSpeed = 7.5f, SwimSpeed = 3.2f, ClimbSpeed = 3.5f;
 constexpr float GroundGrip = 55, AirGrip = 14, WaterGrip = 16, LadderGrip = 90, GlideGrip = 40; // how quickly speed changes
 constexpr float GlideSpeed = 10, GlideFall = 2.2f;
-constexpr float GlideFrom = 8.8f;     // the glider opens at this speed: after falling further than a jump
+constexpr float GlideFrom = 1.05f;    // the glider opens at this many times the speed of a jump, so after falling further than that
 constexpr float JumpSpeed = 8.4f;     // enough to clear one block, not two
 constexpr float JumpGrace = 0.1f;     // you can still jump this long after walking off an edge
-constexpr float Reach = 5;
-constexpr float SafeLanding = 15.5f;  // speed of falling 4 blocks
+constexpr float SafeLanding = 7.75f;  // speed of landing unharmed, times the root of how many blocks one can fall
 constexpr float LandingDamage = 0.6f; // for each m/s above that
 constexpr float HurtPause = 0.7f;     // nothing can hurt you again this soon
 constexpr float RecoverAfter = 6, RecoverSpeed = 0.4f; // seconds, health per second
@@ -46,7 +45,7 @@ void Player::update(Game& game, float dt)
     else
     {
         const bool onLadder = typeOf(game.world.get(cellAt(position))).climbable || typeOf(game.world.get(cellAt(bounds().center()))).climbable;
-        move(game.input, onLadder, dt);
+        move(game, onLadder, dt);
         applyPhysics(game.world, dt);
     }
     if (inWater && !wasInWater && velocity.y < -3)
@@ -54,7 +53,7 @@ void Player::update(Game& game, float dt)
 
     sinceHurt += dt;
     if (sinceHurt > RecoverAfter)
-        health = approach(health, MaxHealth, RecoverSpeed * dt);
+        health = approach(health, game.progress[Skill::Health], RecoverSpeed * game.progress[Skill::Healing] / 100 * dt);
     feelGround(game, dt);
     useHands(game, dt);
 }
@@ -73,8 +72,8 @@ void Player::feelGround(Game& game, float dt)
         game.sound(ground, position, landed / 20);
     else if (std::floor(walked / StepLength) != std::floor(walkedBefore / StepLength))
         game.sound(ground, position, 0.25f);
-    if (landed > SafeLanding && !inWater)
-        hurt(game, (landed - SafeLanding) * LandingDamage);
+    if (const float safe = SafeLanding * std::sqrt(game.progress[Skill::Landing]); landed > safe && !inWater)
+        hurt(game, (landed - safe) * LandingDamage);
 }
 
 void Player::hurt(Game& game, float amount, Vec3 push)
@@ -106,10 +105,12 @@ Vec3 Player::wishedDirection(const Input& input) const
     return normalize(wish);
 }
 
-void Player::move(const Input& input, bool onLadder, float dt)
+void Player::move(const Game& game, bool onLadder, float dt)
 {
-    gliding = typeOf(inventory.selectedItem()).glides && !onGround && !inWater && !onLadder && (gliding || velocity.y < -GlideFrom);
-    const float topSpeed = inWater ? SwimSpeed : gliding ? GlideSpeed : input.down(Controls::Sprint) ? SprintSpeed : WalkSpeed;
+    const Input& input = game.input;
+    const float swift = game.progress[Skill::Speed] / 100, jumpSpeed = JumpSpeed * game.progress[Skill::Jumping] / 100;
+    gliding = typeOf(inventory.selectedItem()).glides && !onGround && !inWater && !onLadder && (gliding || velocity.y < -GlideFrom * jumpSpeed);
+    const float topSpeed = inWater ? SwimSpeed * swift : gliding ? GlideSpeed : (input.down(Controls::Sprint) ? SprintSpeed : WalkSpeed) * swift;
     const float grip = inWater ? WaterGrip : onGround ? GroundGrip : AirGrip;
     const Vec3 change = wishedDirection(input) * topSpeed - Vec3{velocity.x, 0, velocity.z};
     velocity += normalize(change) * std::min(length(change), grip * dt);
@@ -128,7 +129,7 @@ void Player::move(const Input& input, bool onLadder, float dt)
             velocity.y = approach(velocity.y, SwimSpeed, 30 * dt);
         else if (sinceGround < JumpGrace && velocity.y <= 0)
         {
-            velocity.y = JumpSpeed;
+            velocity.y = jumpSpeed;
             sinceGround = JumpGrace;
         }
     }
@@ -152,9 +153,9 @@ void Player::useHands(Game& game, float dt)
         torchOn = !torchOn;
         game.sound(Sound::Click, position);
     }
-    if (!game.crafting.isOpen())
+    if (!game.crafting.isOpen() && !game.progress.isOpen())
         inventory.selectInRow(inventory.selectedSlot() - inventory.rowStart() - input.wheel);
-    if (game.crafting.isOpen() || game.map.isOpen() || game.chests.opened())
+    if (game.crafting.isOpen() || game.map.isOpen() || game.progress.isOpen() || game.chests.opened())
     {
         if (input.pressed(Controls::Use))
             game.chests.close();
@@ -163,7 +164,7 @@ void Player::useHands(Game& game, float dt)
     if (discarding(input, Controls::Discard, dt))
         inventory.useSelected();
 
-    target = game.world.raycast(eyePosition(), lookDirection(), Reach, true);
+    target = game.world.raycast(eyePosition(), lookDirection(), game.progress[Skill::Reach], true);
 
     swing = approach(swing, 0, 5 * dt);
     if (breaking(input, Controls::Break, dt))
@@ -202,7 +203,7 @@ void Player::use(Game& game)
 Entity* Player::entityAhead(const Game& game) const
 {
     Entity* closest = nullptr;
-    float distance = target ? target->distance : Reach;
+    float distance = target ? target->distance : game.progress[Skill::Reach];
     for (const auto& entity : game.entities)
         if (const float away = entity->bounds().hitBy(eyePosition(), lookDirection()); entity->touchable && entity.get() != this && entity.get() != vehicle && away < distance)
         {

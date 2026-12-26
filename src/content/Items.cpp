@@ -68,9 +68,10 @@ bool putAfloat(Game& game)
 template <int Health>
 bool eat(Game& game)
 {
-    if (game.player.health >= Player::MaxHealth)
+    const float most = game.progress[Skill::Health];
+    if (game.player.health >= most)
         return false;
-    game.player.health = std::min(game.player.health + float(Health), Player::MaxHealth);
+    game.player.health = std::min(game.player.health + float(Health), most);
     game.sound(Sound::Eat, game.player.position);
     return true;
 }

@@ -50,7 +50,7 @@ void Game::goHome()
 void Game::faint()
 {
     goHome();
-    player.health = Player::MaxHealth;
+    player.health = progress[Skill::Health];
     dayNight.setHour(7);
     hud.blink();
     hud.say("You fainted. You wake up at home, the next morning.", 8);
@@ -147,6 +147,7 @@ void Game::checkGoal()
     hud.say(std::string("Done: ") + goals()[std::size_t(goal)].text, 6);
     sound(Sound::Reached, player.position);
     ++goal;
+    progress.gain(*this, Experience::Goal);
 }
 
 void Game::makeNature(float dt)
@@ -182,7 +183,12 @@ bool Game::dig(Cell cell)
     }
     world.remove(cell);
     if (type.howMany > 0)
-        give(type.drops ? type.drops : type.id, type.howMany);
+    {
+        const bool lucky = type.drops && type.experience > 0 && randomBetween(0, 100) < progress[Skill::Luck];
+        give(type.drops ? type.drops : type.id, type.howMany * (lucky ? 2 : 1));
+    }
+    if (type.experience > 0)
+        progress.gain(*this, type.experience);
     if (type.sometimes && randomBetween(0, 1) < SometimesChance)
         give(type.sometimes);
     if (const Cell above = cell + Cell{0, 1, 0}; typeOf(world.get(above)).plant) // it has nothing to stand on any more
@@ -201,6 +207,7 @@ void Game::tick(const Input& newInput)
     crafting.update(*this, TickSeconds);
     map.update(*this);
     chests.update(*this);
+    progress.update(*this);
 
     // By index, because update() may spawn new entities.
     for (std::size_t i = 0; i < entities.size(); ++i)

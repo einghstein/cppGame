@@ -63,7 +63,10 @@ void Sheep::update(Game& game, float dt)
 void Sheep::onHit(Game& game)
 {
     if (untilWool <= 0 && game.give(Block::Wool, 2))
+    {
         untilWool = WoolGrowsIn;
+        game.progress.gain(game, Experience::Wool);
+    }
     scared = ScaredFor;
     const Vec3 away = position - game.player.position;
     yaw = std::atan2(away.x, -away.z);

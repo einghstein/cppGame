@@ -53,6 +53,7 @@ void Fish::onHit(Game& game)
     if (!game.give(Thing::Fish))
         return;
     gone = true;
+    game.progress.gain(game, Experience::Fish);
     game.sound(Sound::Squish, position);
 }
 

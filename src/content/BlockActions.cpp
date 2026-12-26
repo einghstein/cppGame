@@ -23,6 +23,7 @@ void BlockActions::openTreasure(Game& game, Cell chest)
     game.world.set(chest, Block::Chest);
     game.chests.fill(chest, slots);
     game.sound(Sound::Reached, chest.center());
+    game.progress.gain(game, Experience::Treasure);
     openChest(game, chest);
 }
 
@@ -40,7 +41,7 @@ void BlockActions::sleep(Game& game, Cell)
             return game.hud.say("You can't sleep with a shade so close. A lamp keeps them away.", 6);
 
     game.letTimePass(game.dayNight.secondsUntil(WakeUp));
-    player.health = Player::MaxHealth;
+    player.health = game.progress[Skill::Health];
     game.hud.blink();
     game.hud.say("Good morning. You slept well.", 5);
 }

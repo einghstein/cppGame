@@ -29,6 +29,7 @@ struct BlockType
     Item drops = {};                             // what you get for breaking it; nothing given = the block itself
     int howMany = 1;                             // of that
     Item sometimes = {};                         // what you also get now and then
+    int experience = 0;                          // for breaking it. Not for blocks you can place again
     Sound sound = Sound::Stone;                  // of walking on it, placing it and breaking it
     float bounce = 0;                            // 0..1 how much of a fall it throws back
     char letter = 0;                             // stands for this block in Blueprints.cpp

@@ -28,6 +28,7 @@ inline constexpr Control Move{Key::G, "G", "move what you hold, G again puts it 
 inline constexpr Control Discard{Key::Q, "Q", "throw away what you hold, hold for more"};
 
 inline constexpr Control Craft{Key::C, "C", "make things"};
+inline constexpr Control Skills{Key::K, "K", "improve your skills"};
 inline constexpr Control Map{Key::M, "M", "map"};
 inline constexpr Control Torch{Key::F, "F", "torch"};
 inline constexpr Control Respawn{Key::R, "R", "back home"};
@@ -35,7 +36,7 @@ inline constexpr Control SkipTime{Key::T, "T", "hold to skip time"};
 inline constexpr Control DebugInfo{Key::F3, "F3", "show details"};
 
 inline constexpr Control all[] = {
-    Forward, Left, Back, Right, Jump, Sprint, Break, Place, Use, Backpack, Move, Discard, Craft, Map, Torch, Respawn, SkipTime, DebugInfo,
+    Forward, Left, Back, Right, Jump, Sprint, Break, Place, Use, Backpack, Move, Discard, Craft, Skills, Map, Torch, Respawn, SkipTime, DebugInfo,
 };
 
 // On the pause screen

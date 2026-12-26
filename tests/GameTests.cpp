@@ -24,10 +24,12 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace
 {
 int failures = 0;
+const float Healthy = typeOf(Skill::Health).usual;
 const char* running = "";
 
 void check(bool ok, const std::string& what)
@@ -318,17 +320,17 @@ void health()
     Arena g;
     const auto fallFrom = [&](float height)
     {
-        g.player.health = Player::MaxHealth;
+        g.player.health = Healthy;
         g.player.sinceHurt = 100;
         g.placePlayer({0.5f, height, 0.5f});
         play(g, 2);
-        return Player::MaxHealth - g.player.health;
+        return Healthy - g.player.health;
     };
     check(fallFrom(3.9f) == 0, "falling less than four blocks is harmless");
     const float eight = fallFrom(8), twelve = fallFrom(12);
-    check(eight > 1 && twelve > eight + 1 && twelve < Player::MaxHealth, "deeper falls hurt more");
+    check(eight > 1 && twelve > eight + 1 && twelve < Healthy, "deeper falls hurt more");
     play(g, 25);
-    check(g.player.health == Player::MaxHealth, "health comes back after a while");
+    check(g.player.health == Healthy, "health comes back after a while");
 
     g.put({0, 0, 0}, Block::Jelly);
     g.placePlayer({0.5f, 14, 0.5f});
@@ -336,7 +338,7 @@ void health()
     play(g, 1.2f);
     for (int i = 0; i < 100; ++i, play(g, 0.01f))
         highest = std::max(highest, g.where().y);
-    check(highest > 4 && g.player.health == Player::MaxHealth, "jelly throws you back up unharmed");
+    check(highest > 4 && g.player.health == Healthy, "jelly throws you back up unharmed");
     for (int x = -2; x <= 2; ++x)
         for (int z = -2; z <= 2; ++z)
             for (int y = 0; y < 3; ++y)
@@ -349,7 +351,7 @@ void health()
     g.player.sinceHurt = 100;
     g.player.hurt(g, 100);
     play(g, 0.5f);
-    check(length(g.player.position - g.home) < 0.1f && g.player.health == Player::MaxHealth && g.count(Block::Mirror) >= 3, "running out of health brings you back home, with everything you had");
+    check(length(g.player.position - g.home) < 0.1f && g.player.health == Healthy && g.count(Block::Mirror) >= 3, "running out of health brings you back home, with everything you had");
     check(std::abs(g.dayNight.hour() - 7) < 0.1f, "and it is morning");
 }
 
@@ -377,16 +379,16 @@ void shades()
     {
         Night g;
         g.wait(8);
-        check(g.player.health < Player::MaxHealth && g.player.health > 2, "a shade comes and hurts the player");
+        check(g.player.health < Healthy && g.player.health > 2, "a shade comes and hurts the player");
     }
     {
         Night g;
         g.put({0, 0, -2}, Block::Lamp);
         g.wait(15);
-        check(g.player.health == Player::MaxHealth && g.nearest > 3 && g.nearest < 11, "it stays away from a lamp");
+        check(g.player.health == Healthy && g.nearest > 3 && g.nearest < 11, "it stays away from a lamp");
         g.put({0, 0, -2}, Block::LampOff);
         g.wait(8);
-        check(g.player.health < Player::MaxHealth, "until that is switched off");
+        check(g.player.health < Healthy, "until that is switched off");
     }
     {
         Night g;
@@ -396,7 +398,7 @@ void shades()
                     if (x || z || y == 2)
                         g.put({x, y, z}, Block::Glass);
         g.wait(15);
-        check(g.player.health == Player::MaxHealth && g.nearest < 4, "it can't get into a closed room");
+        check(g.player.health == Healthy && g.nearest < 4, "it can't get into a closed room");
     }
     {
         Night g;
@@ -423,7 +425,7 @@ void shades()
             for (int i = 0; i < 90 && !touched; ++i)
             {
                 play(g, 1);
-                touched = g.player.health < Player::MaxHealth;
+                touched = g.player.health < Healthy;
             }
             came += touched;
         }
@@ -546,7 +548,7 @@ void chests()
     g.spawn<Bomb>(place.corner() + Vec3{0.5f, 0, 1.5f}).onHit(g);
     play(g, 0.3f);
     check(g.world.get(place) == Block::Chest && lies(0, Block::Planks, 7), "a full chest can't be broken, not even by a bomb");
-    g.player.health = Player::MaxHealth;
+    g.player.health = Healthy;
     g.placePlayer({0.5f, 0, 0.5f});
     g.put({0, -1, 0}, Block::Stone);
     play(g, 0.02f, {Controls::Use});
@@ -704,12 +706,162 @@ void gliding()
     play(g, 2, {Controls::Forward});
     check(g.where().z < 25.5f - 14, "and sail forward");
     play(g, 5);
-    check(g.player.onGround && !g.player.gliding && g.player.health == Player::MaxHealth, "it lands softly");
+    check(g.player.onGround && !g.player.gliding && g.player.health == Healthy, "it lands softly");
     g.placePlayer({0.5f, 14, 0.5f});
     play(g, 0.5f);
     play(g, 0.02f, {Controls::hotbarSlot(5)});
     play(g, 1.5f);
-    check(g.player.onGround && g.player.health < Player::MaxHealth, "letting go of it is a bad idea");
+    check(g.player.onGround && g.player.health < Healthy, "letting go of it is a bad idea");
+}
+
+void levels()
+{
+    Arena g;
+    Progress& progress = g.progress;
+    check(progress.level() == 0 && progress.points() == 0 && !progress.learn(Skill::Speed), "you start without a level");
+    const int first = Experience::neededFor(1), second = Experience::neededFor(2);
+    progress.gain(g, first - 1);
+    check(progress.level() == 0 && progress.towardsNext() > 0.9f && progress.towardsNext() < 1, "a level takes some experience");
+    progress.gain(g, 1);
+    check(progress.level() == 1 && progress.points() == 1 && progress.towardsNext() == 0, "then you reach it and get a point");
+    progress.gain(g, second);
+    check(progress.level() == 2 && second > first, "the next one takes more");
+
+    const auto shows = [&](const std::string& text)
+    {
+        Scene scene;
+        g.draw(scene, 0);
+        return std::any_of(scene.hud.begin(), scene.hud.end(), [&](const HudItem& item) { return item.text.find(text) != std::string::npos; });
+    };
+    check(shows("Level 2") && shows("2 points"), "the screen shows it");
+    const Cell wall{0, 1, -2};
+    g.put(wall, Block::Bricks);
+    play(g, 0.02f, {Controls::Craft});
+    play(g, 0.02f, {Controls::Skills});
+    play(g, 0.02f);
+    check(progress.isOpen() && !g.crafting.isOpen() && shows("Strong heart") && shows("10 health  >  12 health"), "K shows the skills, and closes other lists");
+    const int slot = g.player.inventory.selectedSlot();
+    Input wheel;
+    wheel.wheel = -1;
+    g.tick(wheel);
+    check(progress.selectedSkill() == Skill(1) && g.player.inventory.selectedSlot() == slot, "the wheel chooses one");
+    play(g, 0.5f, {Controls::Break});
+    check(progress.steps(Skill(1)) == 1 && progress.points() == 1 && g.at(wall) == Block::Bricks, "a click improves it once, and breaks nothing");
+    play(g, 0.02f, {Controls::Map});
+    play(g, 0.02f);
+    check(!progress.isOpen() && g.map.isOpen(), "opening the map closes the list");
+    play(g, 0.02f, {Controls::Map});
+
+    progress.gain(g, 100000);
+    int all = 0;
+    for (int i = 0; i < int(Skill::Count); ++i)
+    {
+        const SkillType& type = typeOf(Skill(i));
+        expect(type.name && type.does && type.step > 0 && type.most > 0, "every skill can be improved");
+        int steps = progress.steps(Skill(i));
+        while (progress.learn(Skill(i)))
+            ++steps;
+        all += steps == type.most && progress[Skill(i)] > type.usual;
+    }
+    check(all == int(Skill::Count) && progress.points() == 0, "each skill has an end, and then no points are left over");
+}
+
+void experience()
+{
+    Arena g;
+    auto gained = [&, before = 0]() mutable { return g.progress.experience - std::exchange(before, g.progress.experience); };
+    g.goal = int(goals().size());
+    const Cell spot = g.middle + Cell{3, 0, 3};
+    for (const Block block : {Block::CoalOre, Block::GoldOre, Block::RipeWheat})
+    {
+        g.world.set(spot, block);
+        g.dig(spot);
+        expect(gained() == typeOf(block).experience && typeOf(block).experience > 0, std::string(typeOf(block).name) + " gives experience");
+    }
+    for (int i = 0; i < int(Block::Count); ++i)
+        expect(typeOf(Block(i)).experience == 0 || typeOf(Block(i)).drops, std::string(typeOf(Block(i)).name) + " can't be placed and broken again and again for experience");
+    g.world.set(spot, Block::Stone);
+    g.dig(spot);
+    check(gained() == 0, "ordinary blocks give none, ores and harvests do");
+    g.spawn<Slime>(g.player.position).onHit(g);
+    check(gained() == Experience::Slime, "a slime does");
+    Sheep& sheep = g.spawn<Sheep>(g.player.position);
+    sheep.onHit(g);
+    sheep.onHit(g);
+    check(gained() == Experience::Wool, "a sheep does while it has wool");
+    g.world.set(spot, Block::TreasureChest);
+    typeOf(Block::TreasureChest).onUse(g, spot);
+    g.chests.close();
+    check(gained() == Experience::Treasure && g.world.get(spot) == Block::Chest, "treasure does, once");
+    g.goal = 0;
+    g.give(Block::Wood, 3);
+    play(g, 0.05f);
+    check(gained() == Experience::Goal, "and so do goals");
+}
+
+void skills()
+{
+    Arena g;
+    g.goal = int(goals().size());
+    const auto most = [&](Skill skill) { g.progress.restore(skill, 100); };
+    const auto run = [&] { g.placePlayer({0.5f, 0, 20.5f}); g.player.yaw = 0; g.player.pitch = 0; play(g, 0.5f, {Controls::Forward}); const float from = g.where().z; play(g, 2, {Controls::Forward}); return from - g.where().z; };
+    const auto jump = [&] { g.placePlayer({0.5f, 0, 0.5f}); float top = 0; play(g, 0.02f, {Controls::Jump}); for (int i = 0; i < 100; ++i) { play(g, 0.01f); top = std::max(top, g.where().y); } return top; };
+    const auto fall = [&](float height) { g.player.health = Healthy; g.player.sinceHurt = 5; g.placePlayer({0.5f, height, 0.5f}); play(g, 1.5f); return Healthy - g.player.health; };
+
+    const float slow = run(), low = jump(), hard = fall(8);
+    most(Skill::Speed);
+    most(Skill::Jumping);
+    most(Skill::Landing);
+    check(run() > slow * 1.3f, "swift feet run faster");
+    const float high = jump();
+    check(low > 1 && low < 2 && high > 2 && high < 3, "strong legs jump two blocks instead of one");
+    check(hard > 1 && fall(8) == 0 && fall(14) > 1, "a soft landing is less hard, but has its limits");
+    g.player.inventory.put(9, {Thing::Glider, 1});
+    g.player.inventory.select(9);
+    g.placePlayer({0.5f, 0, 0.5f});
+    bool glided = false;
+    play(g, 0.02f, {Controls::Jump});
+    for (int i = 0; i < 120; ++i)
+    {
+        play(g, 0.01f);
+        glided |= g.player.gliding;
+    }
+    check(!glided, "a high jump is still too low for a glider");
+
+    g.player.inventory = {};
+    g.player.pitch = 0;
+    g.put({0, 1, -6}, Block::Chest);
+    g.placePlayer({0.5f, 0, 0.5f});
+    play(g, 0.02f, {Controls::Use});
+    const bool tooFar = !g.chests.opened();
+    most(Skill::Reach);
+    play(g, 0.3f);
+    play(g, 0.02f, {Controls::Use});
+    play(g, 0.1f);
+    check(tooFar && g.chests.opened(), "long arms open a chest further away");
+    g.chests.close();
+
+    most(Skill::Health);
+    g.player.health = Healthy;
+    g.player.sinceHurt = 100;
+    play(g, 5);
+    const float usual = g.player.health - Healthy;
+    most(Skill::Healing);
+    play(g, 5);
+    check(usual > 1.5f && usual < 2.5f && g.player.health - Healthy - usual > 2 * usual, "a strong heart holds more health, and it can come back faster");
+    play(g, 20);
+    check(g.player.health == g.progress[Skill::Health] && g.player.health == 20, "until it is full");
+    Scene scene;
+    scene.screenWidth = 1280;
+    scene.screenHeight = 720;
+    g.draw(scene, 0);
+    check(std::count_if(scene.hud.begin(), scene.hud.end(), [](const HudItem& item) { return item.color.r == 225 && item.color.g == 60; }) == 20, "all of it can be seen");
+
+    const auto dig = [&](Block block, Item item) { g.player.inventory = {}; for (int i = 0; i < 200; ++i) { g.put({5, 0, 5}, block); g.dig(g.middle + Cell{5, 0, 5}); } return g.count(item); };
+    const int plain = dig(Block::CoalOre, Thing::Coal);
+    most(Skill::Luck);
+    const int lucky = dig(Block::CoalOre, Thing::Coal), stone = dig(Block::Stone, Block::Stone);
+    check(plain == 200 && lucky > 250 && lucky < 350 && stone == 200, "a lucky hand gets more out of ores, but does not double blocks");
 }
 
 void ladders()
@@ -732,7 +884,7 @@ void ladders()
     check(g.where().y < high - 0.7f, "looking down and walking climbs down");
     g.player.pitch = 0;
     play(g, 3, {Controls::Jump, Controls::Forward});
-    check(g.where().y >= 6 && g.where().z < -2.5f && g.player.health == Player::MaxHealth, "at the top you step off");
+    check(g.where().y >= 6 && g.where().z < -2.5f && g.player.health == Healthy, "at the top you step off");
 
     g.placePlayer({0.5f, 0, 3.5f});
     g.player.yaw = Pi;
@@ -796,7 +948,7 @@ void bombs()
     check(g.at({0, -2, -9}) == Block::Bedrock, "but not into bedrock");
     check(g.count(Block::Stone) > 8 && g.count(Block::Dirt) > 8, "you get what was there");
     check(g.count(Block::Wool) == 2, "creatures feel it too");
-    check(g.player.health == Player::MaxHealth && countOf<Sparks>(g) == 1, "from far away it is only pretty");
+    check(g.player.health == Healthy && countOf<Sparks>(g) == 1, "from far away it is only pretty");
     play(g, 1);
     check(countOf<Sparks>(g) == 0 && countOf<Bomb>(g) == 0, "nothing is left of it");
 
@@ -806,12 +958,12 @@ void bombs()
     play(g, 0.02f, {Controls::Place});
     check(g.count(Thing::Bomb) == 1 && countOf<Bomb>(g) == 1, "you can throw them");
     play(g, 5);
-    check(g.player.health == Player::MaxHealth, "far enough not to get hurt");
+    check(g.player.health == Healthy, "far enough not to get hurt");
     g.spawn<Bomb>(g.player.position + Vec3{2, 0, 0});
     g.spawn<Bomb>(g.player.position + Vec3{4, 0, 0}).onHit(g);
     play(g, 0.5f);
     check(countOf<Bomb>(g) == 0, "one sets off the next");
-    check(g.player.health < Player::MaxHealth - 3, "standing next to one hurts");
+    check(g.player.health < Healthy - 3, "standing next to one hurts");
 
     Arena sea;
     for (int y = -8; y < 5; ++y)
@@ -987,7 +1139,7 @@ void bed()
     check(g.dayNight.dark(), "nobody sleeps next to a shade");
     g.put({3, 0, 6}, Block::Lamp);
     pressUse();
-    check(std::abs(g.dayNight.hour() - 7) < 0.1f && g.player.health == Player::MaxHealth, "next to a lamp you sleep until the morning and wake up healthy");
+    check(std::abs(g.dayNight.hour() - 7) < 0.1f && g.player.health == Healthy, "next to a lamp you sleep until the morning and wake up healthy");
 
     g.world.remove(cellAt(g.home) + Cell{0, -1, 0});
     play(g, 0.1f, {Controls::Respawn});
@@ -1338,7 +1490,7 @@ void animals()
     g.player.health = 5;
     play(g, 0.02f, {Controls::Place});
     check(g.player.health == 8 && g.count(Thing::Fish) == 1, "eating one is healthy");
-    g.player.health = Player::MaxHealth;
+    g.player.health = Healthy;
     play(g, 0.02f, {Controls::Place});
     check(g.count(Thing::Fish) == 1, "but not needed when you are");
 }
@@ -1546,7 +1698,7 @@ void everyCreature()
         Game g(21);
         g.dayNight.setHour(kind.onlyInDark ? 0 : 12);
         for (int i = 0; i < 60; ++i, play(g, 1))
-            g.player.health = Player::MaxHealth; // whoever faints wakes up in the morning
+            g.player.health = Healthy; // whoever faints wakes up in the morning
         const auto alive = std::count_if(g.entities.begin(), g.entities.end(), [&](const auto& e) { return e->kind == &kind; });
         check(alive > 0 && alive <= kind.howMany, std::string(kind.name) + " appears around the player");
     }
@@ -1680,7 +1832,7 @@ void longWalk()
             play(g, 0.2f, {Controls::Forward, Controls::Jump}, turn);
         swam |= g.player.inWater;
         const Cell feet = cellAt(g.player.position);
-        g.player.health = Player::MaxHealth; // fainting would bring the player back to the start
+        g.player.health = Healthy; // fainting would bring the player back to the start
         visited.insert(g.world.generator.groundAt(feet.x, feet.z).biome->name);
         for (const auto& e : g.entities)
             stuck |= g.world.overlapsSolid(e->bounds());
@@ -1769,6 +1921,9 @@ void savingAndLoading()
         g.weather.set(true, 77);
         g.chests.fill(nearFar, {Stack{Thing::Coal, 12}, Stack{}, Stack{Block::Wool, 3}});
         g.chests.fill(nearHome, {Stack{Block::Gold, 1}});
+        g.progress.experience = 77;
+        g.progress.restore(Skill::Luck, 2);
+        g.progress.restore(Skill::Health, 1);
         g.spawn<Boat>(far + Vec3{0, 30, 0}).yaw = 0.75f;
         g.spawn<Boat>(far + Vec3{5, 30, 0});
         g.dayNight.setHour(21.5f);
@@ -1782,6 +1937,7 @@ void savingAndLoading()
         check(p.inventory.selectedItem() == Block::Crystal && p.inventory.stacks()[8].count == 7 && p.inventory.stacks()[7].item == Thing::SlimeBall && p.inventory.stacks()[0].count == 64, "the inventory is back");
         check(std::abs(g.dayNight.hour() - 21.5f) < 0.001f, "the time of day is back");
         check(g.world.get(nearFar) == Block::Mirror, "blocks placed nearby are back");
+        check(g.progress.experience == 77 && g.progress.steps(Skill::Luck) == 2 && g.progress.steps(Skill::Health) == 1 && g.progress.steps(Skill::Speed) == 0, "experience and skills are back");
         const auto chest = g.chests.contentOf(nearFar);
         check(chest[0].item == Thing::Coal && chest[0].count == 12 && chest[1].count == 0 && chest[2].count == 3 && g.chests.contentOf(nearHome)[0].item == Block::Gold && g.chests.contents.size() == 2, "chests still hold what was put into them");
         check(countOf<Boat>(g) == 2 && g.entities[1]->yaw == 0.75f && length(g.entities[1]->position - far - Vec3{0, 30, 0}) < 0.001f, "boats wait where they were left");
@@ -1880,7 +2036,7 @@ int main(int argc, char* argv[])
     const struct { const char* name; void (*run)(); } tests[] = {
         {"longWalk", longWalk}, {"farAway", farAway}, {"startingPlaces", startingPlaces}, {"savingAndLoading", savingAndLoading}, // the slow ones first
         {"walking", walking}, {"jumping", jumping}, {"walls", walls}, {"steps", steps}, {"falling", falling},
-        {"building", building}, {"upToTheSky", upToTheSky}, {"ledges", ledges}, {"digging", digging}, {"bits", bits}, {"backpack", backpack}, {"movingThings", movingThings}, {"chests", chests}, {"treasure", treasure}, {"boats", boats}, {"gliding", gliding}, {"ladders", ladders}, {"oresInTheGround", oresInTheGround}, {"bombs", bombs}, {"fireworks", fireworks}, {"map", map}, {"goalsInOrder", goalsInOrder}, {"nature", nature}, {"settings", settings}, {"doors", doors}, {"animals", animals}, {"bed", bed}, {"growing", growing}, {"smallPlants", smallPlants}, {"farming", farming}, {"wildPlants", wildPlants}, {"weather", weather}, {"crafting", crafting},
+        {"building", building}, {"upToTheSky", upToTheSky}, {"ledges", ledges}, {"digging", digging}, {"bits", bits}, {"backpack", backpack}, {"movingThings", movingThings}, {"chests", chests}, {"treasure", treasure}, {"boats", boats}, {"gliding", gliding}, {"levels", levels}, {"experience", experience}, {"skills", skills}, {"ladders", ladders}, {"oresInTheGround", oresInTheGround}, {"bombs", bombs}, {"fireworks", fireworks}, {"map", map}, {"goalsInOrder", goalsInOrder}, {"nature", nature}, {"settings", settings}, {"doors", doors}, {"animals", animals}, {"bed", bed}, {"growing", growing}, {"smallPlants", smallPlants}, {"farming", farming}, {"wildPlants", wildPlants}, {"weather", weather}, {"crafting", crafting},
         {"health", health}, {"shades", shades}, {"sounds", sounds}, {"slimes", slimes}, {"slimeBalls", slimeBalls},
         {"blocksAndThings", blocksAndThings}, {"buildingsAndPlants", buildingsAndPlants}, {"everyRecipe", everyRecipe}, {"everyCreature", everyCreature},
         {"controls", controls}, {"screen", screen},

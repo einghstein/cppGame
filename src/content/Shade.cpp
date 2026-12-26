@@ -80,6 +80,7 @@ void Shade::onHit(Game& game)
     gone = true;
     game.sound(Sound::Vanish, position);
     game.give(Block::Crystal);
+    game.progress.gain(game, Experience::Shade);
 }
 
 void Shade::draw(Scene& scene, float blend) const

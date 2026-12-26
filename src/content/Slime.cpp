@@ -46,6 +46,7 @@ void Slime::onHit(Game& game)
     if (!game.give(Thing::SlimeBall, 3))
         return;
     gone = true;
+    game.progress.gain(game, Experience::Slime);
     game.sound(Sound::Squish, position);
 }
 

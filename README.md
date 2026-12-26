@@ -17,7 +17,7 @@ Press **Esc** in the game to pause, see all controls and change settings. `run.s
 
 The code has three parts. Most of the time you only need the first:
 
-- **`src/content/`** is what exists: blocks, items, recipes, goals, creatures, sounds, landscapes, ores, treasure, buildings, controls, settings. Mostly tables you add lines to.
+- **`src/content/`** is what exists: blocks, items, recipes, goals, skills, creatures, sounds, landscapes, ores, treasure, buildings, controls, settings. Mostly tables you add lines to.
 - **`src/game/`** is the rules: how walking, digging, making things, health, the world and saving work.
 - **`src/engine/`** is the window, the input, the raytracer and the speaker. You rarely need to touch it.
 
@@ -36,6 +36,7 @@ A name without an ending means a pair: the `.h` says what it offers, the `.cpp` 
 | `Items` | Things to carry that are not blocks, and what a new player starts with |
 | `Recipes` | What can be made out of what |
 | `Goals` | What the game suggests you do next, one after the other |
+| `Skills` | What you can get better at, and how much experience things give |
 | `Creatures` | Which creatures appear, how many, where, and if only at night |
 | `Slime`, `Sheep`, `Fish` | Creatures that hop, walk on legs, and swim |
 | `Shade` | The dangerous ghost that flies at night and avoids lamps |
@@ -67,6 +68,7 @@ A name without an ending means a pair: the `.h` says what it offers, the `.cpp` 
 | `Inventory` | Three rows of ten slots, and moving things between them |
 | `Chests` | What lies in every chest, and the one that is open |
 | `Crafting` | The list of recipes: choosing one and making it |
+| `Progress` | Experience, levels, and choosing skills for them |
 | `Repeat.h` | Lets a held button act again and again |
 | `DayNight` | Time of day, sun and moon, sky colours |
 | `Weather` | When it rains or snows, and how that looks and sounds |
@@ -112,6 +114,7 @@ A name without an ending means a pair: the `.h` says what it offers, the `.cpp` 
 | A flower or crop | A block with `.plant = true` and one of the thin patterns in `Scene.h`. To let it grow wild, add it to `cover` in `Biomes.cpp` |
 | An item | The same in `Items.h` and `Items.cpp`. `onUse` is what a right click does |
 | A recipe, a goal or treasure | Add a line in `Recipes.cpp`, `Goals.cpp` or `Treasure.cpp` |
+| A skill | Add its name in `Skills.h` and a line in `Skills.cpp`, then use `game.progress[Skill::Yours]` where it matters |
 | A sound | Add its name in `Sounds.h` and a line in `Sounds.cpp`, then play it with `game.sound(Sound::Yours, place)` |
 | A creature | Copy the one closest to it, then add a line in `Creatures.cpp` |
 | A landscape or an ore | Add a line in `Biomes.cpp` or `Ores.cpp`; a new plant goes in `Plants` |

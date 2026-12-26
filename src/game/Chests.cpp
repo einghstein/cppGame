@@ -4,14 +4,14 @@
 
 namespace
 {
-constexpr float Reach = 6;
+constexpr float Slack = 1; // metres further away than one can reach
 }
 
 void Chests::update(Game& game)
 {
     if (!current)
         return;
-    if (game.crafting.isOpen() || game.map.isOpen() || game.world.get(*current) != Block::Chest || length(current->center() - game.player.eyePosition()) > Reach)
+    if (game.crafting.isOpen() || game.map.isOpen() || game.world.get(*current) != Block::Chest || length(current->center() - game.player.eyePosition()) > game.progress[Skill::Reach] + Slack)
         return close();
     if (!game.input.pressed(Controls::Break) && !game.input.pressed(Controls::Place))
         return;

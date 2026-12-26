@@ -83,20 +83,33 @@ void drawBackpack(Scene& scene, const Inventory& inventory)
 }
 
 // Little squares on the right above the slots, one for each point of health.
-void drawHealth(Scene& scene, const Player& player)
+void drawHealth(Scene& scene, const Player& player, float most)
 {
     constexpr float Size = 14, Gap = 4;
     const float right = (scene.screenWidth + RowWidth) / 2;
     const float top = scene.screenHeight - SlotSize - 16 - Size - 10;
-    for (int i = 0; i < int(Player::MaxHealth); ++i)
+    for (int i = 0; i < int(most); ++i)
     {
-        const float x = right - (Player::MaxHealth - float(i)) * (Size + Gap) + Gap;
+        const float x = right - (most - float(i)) * (Size + Gap) + Gap;
         scene.rect(x, top, Size, Size, {20, 24, 30, 170});
         if (const float full = std::clamp(player.health - float(i), 0.f, 1.f); full > 0)
             scene.rect(x + 2, top + 2, (Size - 4) * full, Size - 4, {225, 60, 60, 255});
     }
     if (const float flash = 1 - player.sinceHurt / 0.5f; flash > 0)
         scene.rect(0, 0, scene.screenWidth, scene.screenHeight, {200, 20, 10, std::uint8_t(70 * flash)});
+}
+
+// A thin line below the slots that fills up until the next level, and the level next to it.
+void drawLevel(Scene& scene, const Progress& progress)
+{
+    constexpr float Height = 5;
+    const float left = (scene.screenWidth - RowWidth) / 2, top = scene.screenHeight - Height - 5;
+    scene.rect(left, top, RowWidth, Height, {20, 24, 30, 170});
+    scene.rect(left, top, RowWidth * progress.towardsNext(), Height, {120, 210, 90, 255});
+    const float textLeft = std::max(4.f, left - 112);
+    scene.text(textLeft, scene.screenHeight - 32, 16, "Level " + std::to_string(progress.level()));
+    if (const int points = progress.points(); points > 0)
+        scene.text(textLeft, scene.screenHeight - 54, 15, std::string(Controls::Skills.key) + ": " + std::to_string(points) + (points == 1 ? " point" : " points"), {255, 214, 120, 255});
 }
 
 std::string describe(const Stack& stack) { return std::to_string(stack.count) + ' ' + typeOf(stack.item).name; }
@@ -146,6 +159,34 @@ void drawCrafting(Scene& scene, const Game& game)
         }
     }
     scene.text(left, top + float(shown) * Row + 12, 15, std::string("Wheel: choose    ") + Controls::Break.key + ": make    " + Controls::Craft.key + ": close", {255, 255, 255, 170});
+}
+
+// The skills, how far each one is, and what the next step would bring.
+void drawSkills(Scene& scene, const Progress& progress)
+{
+    constexpr float Row = 46, Width = 640, Steps = 330, Values = 440, Step = 14, Gap = 4;
+    const float left = (scene.screenWidth - Width) / 2, top = (scene.screenHeight - float(Skill::Count) * Row) / 2 - 40;
+    const int points = progress.points();
+    scene.rect(left - 16, top - 48, Width + 32, float(Skill::Count) * Row + 92, {12, 15, 20, 215});
+    scene.text(left, top - 38, 20, "Skills");
+    scene.text(left + Steps, top - 35, 16, points == 0 ? "Level up to improve one" : points == 1 ? "You can improve one" : "You can improve " + std::to_string(points), {255, 214, 120, std::uint8_t(points > 0 ? 255 : 150)});
+    for (int i = 0; i < int(Skill::Count); ++i)
+    {
+        const Skill skill = Skill(i);
+        const SkillType& type = typeOf(skill);
+        const int steps = progress.steps(skill);
+        const bool possible = points > 0 && steps < type.most;
+        const float y = top + float(i) * Row;
+        if (skill == progress.selectedSkill())
+            scene.rect(left - 8, y - 4, Width + 16, Row - 2, {255, 255, 255, 45});
+        scene.text(left, y - 1, 17, type.name, {255, 255, 255, std::uint8_t(possible ? 255 : 150)});
+        scene.text(left, y + 20, 14, type.does, {255, 255, 255, 150});
+        for (int step = 0; step < type.most; ++step)
+            scene.rect(left + Steps + float(step) * (Step + Gap), y + 11, Step, Step, step < steps ? Color{120, 210, 90, 255} : Color{70, 76, 86, 255});
+        const std::string now = progress.describe(skill, steps);
+        scene.text(left + Values, y + 9, 16, steps < type.most ? now + "  >  " + progress.describe(skill, steps + 1) : now, possible ? Color{170, 230, 150, 255} : Color{255, 255, 255, 150});
+    }
+    scene.text(left, top + float(Skill::Count) * Row + 12, 15, std::string("Wheel: choose    ") + Controls::Break.key + ": improve    " + Controls::Skills.key + ": close", {255, 255, 255, 170});
 }
 
 // All controls in a few lines, shown for a moment when the game starts.
@@ -260,7 +301,8 @@ void Hud::draw(Scene& scene, const Game& game) const
 {
     if (eyesClosed > 0)
         scene.rect(0, 0, scene.screenWidth, scene.screenHeight, {0, 0, 0, std::uint8_t(255 * smoothstep(0, 0.7f, eyesClosed))});
-    drawHealth(scene, game.player);
+    drawHealth(scene, game.player, game.progress[Skill::Health]);
+    drawLevel(scene, game.progress);
     drawHotbar(scene, game.player.inventory);
     drawBackpack(scene, game.player.inventory);
     for (std::size_t i = 0; i < messages.size(); ++i)
@@ -270,6 +312,8 @@ void Hud::draw(Scene& scene, const Game& game) const
 
     if (game.crafting.isOpen())
         drawCrafting(scene, game);
+    else if (game.progress.isOpen())
+        drawSkills(scene, game.progress);
     else if (game.map.isOpen())
         game.map.draw(scene, game);
     else if (const auto& chest = game.chests.opened())
